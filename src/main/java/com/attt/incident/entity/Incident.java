@@ -42,6 +42,33 @@ public class Incident {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "reported_title", length = 255)
+    private String reportedTitle;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "reported_description", columnDefinition = "TEXT")
+    private String reportedDescription;
+
+    @Column(name = "intake_department", length = 100)
+    private String intakeDepartment;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "service_owner_id")
+    private User serviceOwner;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resolved_by")
+    private User resolvedBy;
+
+    @Column(name = "recovery_verified_at")
+    private LocalDateTime recoveryVerifiedAt;
+
+    @Column(name = "escalated_at")
+    private LocalDateTime escalatedAt;
+
+    @Column(name = "escalation_acknowledged_at")
+    private LocalDateTime escalationAcknowledgedAt;
+
     @Column(name = "affected_system", length = 255)
     private String affectedSystem;
 
@@ -52,6 +79,24 @@ public class Incident {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private IncidentSeverity severity;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reported_severity", length = 20)
+    private IncidentSeverity reportedSeverity;
+
+    @Column(name = "triaged_at")
+    private LocalDateTime triagedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "duplicate_of_id")
+    private Incident duplicateOf;
+
+    @Column(name = "cycle_number", nullable = false)
+    @Builder.Default
+    private int cycleNumber = 1;
+
+    @Column(name = "cycle_started_at", nullable = false)
+    private LocalDateTime cycleStartedAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -120,13 +165,14 @@ public class Incident {
 
     @PrePersist
     protected void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = com.attt.incident.util.IncidentTime.now();
         if (this.createdAt == null) this.createdAt = now;
+        if (this.cycleStartedAt == null) this.cycleStartedAt = this.createdAt;
         if (this.updatedAt == null) this.updatedAt = now;
     }
 
     @PreUpdate
     protected void onUpdate() {
-        this.updatedAt = LocalDateTime.now();
+        this.updatedAt = com.attt.incident.util.IncidentTime.now();
     }
 }

@@ -1,6 +1,7 @@
 import axios from 'axios';
+import type { AxiosAdapter } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
+import api, {
     API_BASE_URL,
     BACKEND_BASE_URL,
     clearTokens,
@@ -8,6 +9,21 @@ import {
     refreshSession,
     setAccessToken,
 } from './api';
+
+it('preserves attachment FormData for the browser to send as multipart', async () => {
+    const file = new File(['Nội dung kiểm thử'], 'minh-chung.txt', { type: 'text/plain' });
+    const formData = new FormData();
+    formData.append('file', file);
+    const adapter = vi.fn<AxiosAdapter>(async config => ({
+        config, data: {}, headers: {}, status: 200, statusText: 'OK',
+    }));
+
+    await api.post('/incidents/1/attachments', formData, { adapter });
+
+    const [[request]] = adapter.mock.calls;
+    expect(request.data).toBe(formData);
+    expect(request.headers.getContentType()).not.toBe('application/json');
+});
 
 describe('API session state', () => {
     afterEach(() => {

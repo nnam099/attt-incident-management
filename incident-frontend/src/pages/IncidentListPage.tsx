@@ -1,56 +1,111 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Table, Tag, Button, Select, Typography, Row, Col, Switch, Space, message, Input } from 'antd';
-import { EyeOutlined, FileExcelOutlined, FilePdfOutlined, PlusOutlined } from '@ant-design/icons';
+import { App, Table, Button, Dropdown, Empty, Pagination, Select, Spin, Switch, Input } from 'antd';
+import { ArrowRightOutlined, DownloadOutlined, FileExcelOutlined, FilePdfOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import type { TableColumnsType } from 'antd';
 import { format } from 'date-fns';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { BACKEND_BASE_URL, getAccessToken, refreshSession } from '../services/api';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import type { IncidentResponse, PageResponse } from '../types';
 import { useAuth } from '../context/auth';
-import { getPrimaryRole, roleExperience } from '../config/roleExperience';
+import { getIncidentListScope, getPrimaryRole } from '../config/roleExperience';
+import type { AppRole } from '../config/roleExperience';
+import { personName } from '../config/personName';
+import { severityLabels, statusLabels } from '../config/incidentLabels';
+import IncidentTag from '../components/IncidentTag';
+import PageHeading from '../components/PageHeading';
 
-const { Title } = Typography;
-const { Option } = Select;
 const { Search } = Input;
+const PAGE_SIZE = 10;
+const statusOptions = Object.entries(statusLabels).map(([value, label]) => ({ value, label }));
+const severityOptions = Object.entries(severityLabels).map(([value, label]) => ({ value, label }));
 
-interface AssigneeResponse { id: number; username: string; fullName?: string; }
+const visibleColumns: Record<AppRole, string[]> = {
+    ADMIN: ['incident', 'status', 'reportedByUsername', 'assignedToUsername'],
+    MANAGER: ['incident', 'severity', 'status', 'assignedToUsername', 'resolveDueAt'],
+    HELPDESK: ['incident', 'reportedByUsername', 'severity', 'ackDueAt', 'assignedToUsername'],
+    ANALYST: ['incident', 'status', 'severity', 'resolveDueAt'],
+    REPORTER: ['incident', 'status', 'createdAt'],
+};
+
+function IncidentDeadline({ value, pending }: { value: string; pending: boolean }) {
+    if (!value) return null;
+    const date = new Date(value);
+    const overdue = pending && date < new Date();
+    return <time dateTime={value} className={overdue ? 'data-time data-overdue' : 'data-time'}>
+        {format(date, 'HH:mm - dd/MM')}{overdue && ' (Trễ)'}
+    </time>;
+}
+
+function IncidentReportedTime({ value }: { value: string }) {
+    return <time dateTime={value} className="data-time">{format(new Date(value), 'dd/MM/yyyy HH:mm')}</time>;
+}
+
+function IncidentCardFields({ incident, role }: { incident: IncidentResponse; role: AppRole }) {
+    const fields = visibleColumns[role];
+    return <dl className="incident-mobile-fields">
+        {fields.includes('reportedByUsername') && <div>
+            <dt>Người báo cáo</dt><dd>{personName(incident.reportedByFullName, incident.reportedByUsername)}</dd>
+        </div>}
+        {fields.includes('assignedToUsername') && <div>
+            <dt>Người xử lý</dt><dd>{personName(incident.assignedToFullName, incident.assignedToUsername, 'Chưa phân công')}</dd>
+        </div>}
+        {fields.includes('ackDueAt') && incident.ackDueAt && <div>
+            <dt>Hạn tiếp nhận</dt><dd><IncidentDeadline value={incident.ackDueAt} pending={!incident.acknowledgedAt} /></dd>
+        </div>}
+        {fields.includes('resolveDueAt') && incident.resolveDueAt && <div>
+            <dt>Hạn xử lý</dt><dd><IncidentDeadline value={incident.resolveDueAt} pending={incident.status !== 'RESOLVED' && incident.status !== 'CLOSED'} /></dd>
+        </div>}
+        {fields.includes('createdAt') && <div>
+            <dt>Ngày báo cáo</dt><dd><IncidentReportedTime value={incident.createdAt} /></dd>
+        </div>}
+    </dl>;
+}
 
 const IncidentListPage: React.FC = () => {
+    const { message } = App.useApp();
     const [data, setData] = useState<IncidentResponse[]>([]);
     const [loading, setLoading] = useState(false);
-    const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
-    const [liveConnected, setLiveConnected] = useState(false);
-    const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+    const [pagination, setPagination] = useState({ query: '', current: 1, total: 0 });
+    const [loadError, setLoadError] = useState(false);
     const requestSequence = useRef(0);
     const refreshCurrentView = useRef<() => void>(() => {});
 
     // Filters
     const [severityFilter, setSeverityFilter] = useState<string | undefined>(undefined);
-    const [showOnlyOverdue, setShowOnlyOverdue] = useState<boolean>(false);
-    const [assigneeFilter, setAssigneeFilter] = useState<number | undefined>();
-    const [searchText, setSearchText] = useState('');
-    const [assignees, setAssignees] = useState<AssigneeResponse[]>([]);
 
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const statusFilter = searchParams.get('status') || undefined;
-    const mineParam = searchParams.get('mine');
-    const mineFilter = mineParam === 'ASSIGNED' || mineParam === 'REPORTED' ? mineParam : undefined;
+    const searchText = searchParams.get('q') ?? '';
+    const handover = searchParams.get('handover') === 'true';
+    const showOnlyOverdue = searchParams.get('overdue') === 'true';
+    const [searchInput, setSearchInput] = useState(searchText);
     const { user } = useAuth();
     const role = getPrimaryRole(user?.roles);
+    const { status: statusFilter, mine: mineFilter } = getIncidentListScope(role, searchParams);
     const canExport = role === 'ADMIN' || role === 'MANAGER';
-    const canFilterAssignee = role === 'ADMIN' || role === 'MANAGER' || role === 'HELPDESK';
-    const canFilterOverdue = role !== 'REPORTER';
-    const canFilterSeverity = role !== 'REPORTER';
-    const viewTitle = role === 'MANAGER' && statusFilter === 'RESOLVED' ? 'Chờ phê duyệt'
-        : role === 'HELPDESK' && statusFilter === 'NEW' ? 'Chờ tiếp nhận'
-            : role === 'HELPDESK' ? 'Toàn bộ sự cố'
-            : role === 'ANALYST' && mineFilter !== 'ASSIGNED' ? 'Sự cố liên quan'
-                : roleExperience[role].listTitle;
-    const viewSubtitle = role === 'HELPDESK' && statusFilter !== 'NEW'
-        ? 'Theo dõi tình trạng các ca sau khi tiếp nhận và phân công.'
-        : roleExperience[role].listSubtitle;
+    const isApprovalQueue = role === 'MANAGER' && statusFilter === 'RESOLVED';
+    const viewTitle: Record<AppRole, string> = {
+        ADMIN: 'Giám sát sự cố',
+        MANAGER: isApprovalQueue ? 'Chờ phê duyệt' : 'Tất cả sự cố',
+        HELPDESK: statusFilter === 'TRIAGE' ? 'Đang phân loại' : 'Chờ tiếp nhận',
+        ANALYST: 'Ca được giao',
+        REPORTER: 'Sự cố của tôi',
+    };
+    const listPath = `/incidents${searchParams.size ? `?${searchParams}` : ''}`;
+    const isIntakeQueue = role === 'HELPDESK' && statusFilter === 'NEW';
+    const sort = isIntakeQueue ? 'ackDueAt,asc' : isApprovalQueue ? 'resolvedAt,asc' : 'createdAt,desc';
+    const filters = new URLSearchParams({ size: String(PAGE_SIZE), sort });
+    if (statusFilter) filters.set('status', statusFilter);
+    if (mineFilter) filters.set('mine', mineFilter);
+    if (handover && canExport) filters.set('handover', 'true');
+    if (searchText.trim()) filters.set('q', searchText.trim());
+    if (role === 'MANAGER' && severityFilter) filters.set('severity', severityFilter);
+    if (canExport && showOnlyOverdue) filters.set('overdue', 'true');
+    const query = filters.toString();
+    const matchesQuery = pagination.query === query;
+    const current = matchesQuery ? pagination.current : 1;
 
     const changeStatusFilter = (status?: string) => {
         setSearchParams(previous => {
@@ -58,61 +113,49 @@ const IncidentListPage: React.FC = () => {
             if (status) next.set('status', status); else next.delete('status');
             return next;
         });
-        setPagination(previous => ({ ...previous, current: 1 }));
     };
 
-    const fetchIncidents = useCallback(async (page = 1, size = 10, status?: string, severity?: string,
-        assigneeId?: number, query = '', overdue = false, mine?: string) => {
+    const submitSearch = (value: string) => {
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous);
+            const query = value.trim();
+            if (query) next.set('q', query); else next.delete('q');
+            return next;
+        });
+    };
+
+    useEffect(() => {
+        setSearchInput(searchText);
+    }, [searchText]);
+
+    const fetchIncidents = useCallback(async (page: number) => {
         const requestId = ++requestSequence.current;
         setLoading(true);
+        setLoadError(false);
         try {
-            const params = new URLSearchParams({
-                page: (page - 1).toString(),
-                size: size.toString(),
-            });
-            if (status) params.append('status', status);
-            if (severity) params.append('severity', severity);
-            if (assigneeId) params.append('assigneeId', assigneeId.toString());
-            if (mine) params.append('mine', mine);
-            if (query.trim()) params.append('q', query.trim());
-            if (overdue) params.append('overdue', 'true');
-
-            const res = await api.get<PageResponse<IncidentResponse>>(`/incidents?${params.toString()}`);
+            const res = await api.get<PageResponse<IncidentResponse>>(`/incidents?${query}&page=${page - 1}`);
             if (requestId !== requestSequence.current) return;
-            const lastPage = Math.max(1, Math.ceil(res.data.totalElements / res.data.size));
-            if (page > lastPage) {
-                setPagination(previous => ({ ...previous, current: lastPage, total: res.data.totalElements }));
-                return;
-            }
+            const lastPage = Math.max(1, res.data.totalPages);
             setData(res.data.content);
             setPagination({
-                current: res.data.number + 1,
-                pageSize: res.data.size,
+                query,
+                current: Math.min(page, lastPage),
                 total: res.data.totalElements,
             });
-            setLastUpdatedAt(new Date());
         } catch {
-            if (requestId === requestSequence.current) message.error('Không thể tải danh sách sự cố');
+            if (requestId === requestSequence.current) setLoadError(true);
         } finally {
             if (requestId === requestSequence.current) setLoading(false);
         }
-    }, []);
+    }, [query]);
+
+    refreshCurrentView.current = () => void fetchIncidents(current);
 
     useEffect(() => {
-        if (!canFilterAssignee) return;
-        api.get<AssigneeResponse[]>('/users/assignees')
-            .then(response => setAssignees(response.data))
-            .catch(() => message.error('Không thể tải danh sách chuyên viên'));
-    }, [canFilterAssignee]);
-
-    const { current, pageSize } = pagination;
-
-    refreshCurrentView.current = () => fetchIncidents(current, pageSize, statusFilter, severityFilter,
-        assigneeFilter, searchText, showOnlyOverdue, mineFilter);
-
-    useEffect(() => {
-        fetchIncidents(current, pageSize, statusFilter, severityFilter, assigneeFilter, searchText, showOnlyOverdue, mineFilter);
-    }, [current, pageSize, statusFilter, severityFilter, assigneeFilter, searchText, showOnlyOverdue, mineFilter, fetchIncidents]);
+        const sequence = requestSequence;
+        void fetchIncidents(current);
+        return () => { sequence.current++; };
+    }, [current, fetchIncidents]);
 
     useEffect(() => {
         let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,13 +175,11 @@ const IncidentListPage: React.FC = () => {
                 client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
             },
             onConnect: () => {
-                setLiveConnected(true);
                 const destination = role === 'ANALYST' || role === 'REPORTER'
                     ? '/user/queue/incidents' : '/topic/incidents';
                 client.subscribe(destination, scheduleRefresh);
                 scheduleRefresh(); // Catch changes made while the connection was unavailable.
             },
-            onWebSocketClose: () => setLiveConnected(false),
             reconnectDelay: 5000,
         });
         client.activate();
@@ -166,249 +207,172 @@ const IncidentListPage: React.FC = () => {
         }
     };
 
-    const handleTableChange = (newPagination: any) => {
-        setPagination(previous => ({
-            ...previous,
-            current: newPagination.current,
-            pageSize: newPagination.pageSize,
-        }));
-    };
-
-    const getSeverityColor = (severity: string) => {
-        switch (severity) {
-            case 'CRITICAL': return 'magenta';
-            case 'HIGH': return 'red';
-            case 'MEDIUM': return 'orange';
-            case 'LOW': return 'green';
-            default: return 'blue';
-        }
-    };
-
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'NEW': return 'cyan';
-            case 'TRIAGE': return 'geekblue';
-            case 'INVESTIGATING': return 'blue';
-            case 'CONTAINED': return 'orange';
-            case 'RECOVERED': return 'lime';
-            case 'RESOLVED': return 'green';
-            case 'CLOSED': return 'default';
-            case 'REOPENED': return 'red';
-            default: return 'default';
-        }
-    };
-
-    const columns = [
+    const columns: TableColumnsType<IncidentResponse> = [
         {
-            title: 'Mã',
-            dataIndex: 'incidentCode',
-            key: 'incidentCode',
-            render: (text: string) => <strong>{text}</strong>,
-        },
-        {
-            title: 'Tiêu đề',
-            dataIndex: 'title',
-            key: 'title',
-            ellipsis: true,
+            title: 'Sự cố', key: 'incident',
+            render: (_, incident) => <div className="incident-list-title">
+                <Link to={`/incidents/${incident.id}`} state={{ incidentListPath: listPath }}>{incident.title}</Link>
+                <div className="incident-meta">
+                    <span className="incident-code">{incident.incidentCode}</span>
+                    {incident.needsHandover && <span className="incident-attention">Cần bàn giao</span>}
+                    {incident.escalatedAt && !incident.escalationAcknowledgedAt &&
+                        <span className="incident-attention">Chờ xác nhận leo thang</span>}
+                </div>
+            </div>,
         },
         {
             title: 'Mức độ',
             dataIndex: 'severity',
             key: 'severity',
-            render: (severity: string) => (
-                <Tag color={getSeverityColor(severity)}>
-                    {severity}
-                </Tag>
-            ),
-        },
-        {
-            title: 'Risk score',
-            dataIndex: 'riskScore',
-            key: 'riskScore',
-            render: (score: number, record: IncidentResponse) => <Tag color={getSeverityColor(record.riskLevel)}>{score}/100 · {record.riskLevel}</Tag>,
+            render: (severity: IncidentResponse['severity']) => <IncidentTag severity={severity} />,
         },
         {
             title: 'Trạng thái',
             dataIndex: 'status',
             key: 'status',
-            render: (status: string) => (
-                <Tag color={getStatusColor(status)}>
-                    {status}
-                </Tag>
-            ),
+            render: (status: IncidentResponse['status']) => <IncidentTag status={status} />,
         },
         {
             title: 'Người báo cáo',
             dataIndex: 'reportedByUsername',
             key: 'reportedByUsername',
+            render: (username: string, incident) => personName(incident.reportedByFullName, username),
         },
         {
             title: 'Người xử lý',
             dataIndex: 'assignedToUsername',
             key: 'assignedToUsername',
-            render: (val: string | null) => val || <span style={{ color: '#ccc' }}>Chưa phân công</span>
+            render: (username: string | null, incident) => personName(incident.assignedToFullName, username, 'Chưa phân công'),
         },
         {
-            title: 'Hạn tiếp nhận (MTTA)',
+            title: 'Hạn tiếp nhận',
             dataIndex: 'ackDueAt',
             key: 'ackDueAt',
-            render: (val: string, record: IncidentResponse) => {
-                if (!val) return '';
-                const isOverdue = !record.acknowledgedAt && new Date(val) < new Date();
-                return (
-                    <span style={{ color: isOverdue ? 'red' : 'inherit', fontWeight: isOverdue ? 'bold' : 'normal' }}>
-                        {format(new Date(val), 'HH:mm - dd/MM')}
-                        {isOverdue && ' (Trễ)'}
-                    </span>
-                );
-            },
+            render: (value: string, record) => <IncidentDeadline value={value} pending={!record.acknowledgedAt} />,
         },
         {
-            title: 'Hạn xử lý (MTTR)',
+            title: 'Hạn xử lý',
             dataIndex: 'resolveDueAt',
             key: 'resolveDueAt',
-            render: (val: string, record: IncidentResponse) => {
-                if (!val) return '';
-                const isOverdue = record.status !== 'RESOLVED' && record.status !== 'CLOSED' && new Date(val) < new Date();
-                return (
-                    <span style={{ color: isOverdue ? 'red' : 'inherit', fontWeight: isOverdue ? 'bold' : 'normal' }}>
-                        {format(new Date(val), 'HH:mm - dd/MM')}
-                        {isOverdue && ' (Trễ)'}
-                    </span>
-                );
-            },
-        },
-        {
-            title: 'Hành động',
-            key: 'action',
-            render: (_: any, record: IncidentResponse) => (
-                <Button
-                    type="primary"
-                    icon={<EyeOutlined />}
-                    onClick={() => navigate(`/incidents/${record.id}`)}
-                    size="small"
-                >
-                    Xem
-                </Button>
-            ),
+            render: (value: string, record) => <IncidentDeadline value={value} pending={record.status !== 'RESOLVED' && record.status !== 'CLOSED'} />,
         },
         {
             title: 'Ngày báo cáo',
             dataIndex: 'createdAt',
             key: 'createdAt',
-            render: (val: string) => format(new Date(val), 'dd/MM/yyyy HH:mm'),
+            render: (value: string) => <IncidentReportedTime value={value} />,
         },
     ];
 
-    const visibleColumns: Record<typeof role, string[]> = {
-        ADMIN: ['incidentCode', 'title', 'severity', 'riskScore', 'status', 'reportedByUsername', 'assignedToUsername', 'resolveDueAt', 'action'],
-        MANAGER: ['incidentCode', 'title', 'severity', 'riskScore', 'status', 'assignedToUsername', 'resolveDueAt', 'action'],
-        HELPDESK: ['incidentCode', 'title', 'severity', 'status', 'reportedByUsername', 'assignedToUsername', 'ackDueAt', 'action'],
-        ANALYST: ['incidentCode', 'title', 'severity', 'riskScore', 'status', 'resolveDueAt', 'action'],
-        REPORTER: ['incidentCode', 'title', 'severity', 'status', 'createdAt', 'action'],
-    };
+    const orderedColumns = visibleColumns[role].flatMap(key => columns.filter(column => column.key === key));
+    const emptyMessage = loadError ? 'Không có dữ liệu để hiển thị' : searchText || role === 'MANAGER' || role === 'ADMIN'
+        ? 'Không tìm thấy sự cố' : role === 'REPORTER' ? 'Bạn chưa khai báo sự cố nào'
+            : role === 'ANALYST' ? 'Chưa có ca được giao' : 'Hàng chờ đang trống';
+    const loadingResults = loading || (!matchesQuery && !loadError);
+    const visibleIncidents = matchesQuery ? data : [];
+    const total = matchesQuery ? pagination.total : 0;
+    const goToPage = (page: number) => setPagination(previous => ({ ...previous, current: page }));
 
     return (
         <div>
-            <div className="page-heading"><div><div className="page-eyebrow">{roleExperience[role].label.toUpperCase()} / SỰ CỐ</div><Title level={2} className="page-title">{viewTitle}</Title><div className="page-subtitle">{viewSubtitle}</div></div><div className="list-heading-actions"><span className="page-subtitle">{pagination.total} sự cố · {liveConnected ? 'Đang cập nhật trực tiếp' : 'Đang kết nối lại'}{lastUpdatedAt && ` · Cập nhật ${format(lastUpdatedAt, 'HH:mm:ss')}`}</span>{role === 'REPORTER' && <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/incidents/new')}>Khai báo sự cố</Button>}{role === 'ADMIN' && <Button onClick={() => navigate('/users')}>Quản lý người dùng</Button>}</div></div>
+            <PageHeading title={handover ? 'Ca cần bàn giao' : mineFilter === 'ESCALATED' ? 'Ca leo thang'
+                : mineFilter === 'SERVICE_OWNER' ? 'Ca cần phối hợp' : viewTitle[role]} actions={(canExport || role === 'REPORTER') && <>
+                    {canExport && <Dropdown trigger={['click']} menu={{ items: [
+                        { key: 'excel', icon: <FileExcelOutlined />, label: 'Xuất Excel', onClick: () => void handleExport('excel') },
+                        { key: 'pdf', icon: <FilePdfOutlined />, label: 'Xuất PDF', onClick: () => void handleExport('pdf') },
+                    ] }}>
+                        <Button icon={<DownloadOutlined aria-hidden="true" />}>Xuất báo cáo</Button>
+                    </Dropdown>}
+                    {role === 'REPORTER' && <Button type="primary" icon={<PlusOutlined />}
+                        onClick={() => navigate('/incidents/new')}>Khai báo sự cố</Button>}
+                </>} />
 
-            <Row gutter={[10, 10]} className="list-toolbar">
-                <Col>
-                    <Search placeholder="Tìm mã, tiêu đề, hệ thống" allowClear style={{ width: 250 }}
-                        onSearch={value => {
-                            setSearchText(value);
-                            setPagination(previous => ({ ...previous, current: 1 }));
-                        }} />
-                </Col>
-                <Col>
+            <div className="data-toolbar incident-list-toolbar">
+                <Search className="toolbar-search" aria-label="Tìm sự cố" placeholder="Mã hoặc tiêu đề" allowClear
+                    value={searchInput} onChange={event => setSearchInput(event.target.value)} onSearch={submitSearch} />
+                {role !== 'REPORTER' && role !== 'HELPDESK' && <Select
+                    aria-label="Lọc theo trạng thái"
+                    placeholder="Trạng thái"
+                    allowClear
+                    value={statusFilter}
+                    onChange={changeStatusFilter}
+                    options={statusOptions}
+                />}
+                {role === 'MANAGER' && <>
                     <Select
-                        placeholder="Lọc theo Trạng thái"
-                        style={{ width: 200 }}
+                        aria-label="Lọc theo mức độ"
+                        placeholder="Mức độ"
                         allowClear
-                        value={statusFilter}
-                        onChange={changeStatusFilter}
-                    >
-                        <Option value="NEW">Mới tạo (NEW)</Option>
-                        <Option value="TRIAGE">Phân loại (TRIAGE)</Option>
-                        <Option value="INVESTIGATING">Đang điều tra (INVESTIGATING)</Option>
-                        <Option value="CONTAINED">Ngăn chặn (CONTAINED)</Option>
-                        <Option value="RECOVERED">Khôi phục (RECOVERED)</Option>
-                        <Option value="RESOLVED">Đã giải quyết (RESOLVED)</Option>
-                        <Option value="CLOSED">Đã đóng (CLOSED)</Option>
-                        <Option value="REOPENED">Tái mở (REOPENED)</Option>
-                    </Select>
-                </Col>
-                {canFilterAssignee && <Col>
-                    <Select placeholder="Lọc theo người xử lý" allowClear showSearch optionFilterProp="label"
-                        style={{ width: 220 }} value={assigneeFilter}
-                        onChange={value => {
-                            setAssigneeFilter(value);
-                            setPagination(previous => ({ ...previous, current: 1 }));
-                        }}>
-                        {assignees.map(assignee => <Option key={assignee.id} value={assignee.id}
-                            label={`${assignee.username} ${assignee.fullName ?? ''}`}>
-                            {assignee.fullName ? `${assignee.fullName} (${assignee.username})` : assignee.username}
-                        </Option>)}
-                    </Select>
-                </Col>}
-                {canFilterSeverity && <Col>
-                    <Select
-                        placeholder="Lọc theo Mức độ"
-                        style={{ width: 200 }}
-                        allowClear
-                        onChange={(value) => {
-                            setSeverityFilter(value);
-                            setPagination(previous => ({ ...previous, current: 1 }));
-                        }}
-                    >
-                        <Option value="CRITICAL">Nghiêm trọng (CRITICAL)</Option>
-                        <Option value="HIGH">Cao (HIGH)</Option>
-                        <Option value="MEDIUM">Trung bình (MEDIUM)</Option>
-                        <Option value="LOW">Thấp (LOW)</Option>
-                    </Select>
-                </Col>}
-                <Col>
-                    <Space>
-                        <Button type="primary" onClick={() => refreshCurrentView.current()}>
-                            Làm mới
-                        </Button>
-                        {canExport && <Button style={{ background: '#107c41', color: 'white' }} icon={<FileExcelOutlined />} onClick={() => handleExport('excel')}>
-                            Xuất Excel
-                        </Button>}
-                        {canExport && <Button danger icon={<FilePdfOutlined />} onClick={() => handleExport('pdf')}>
-                            Xuất PDF
-                        </Button>}
-                    </Space>
-                </Col>
-                {canFilterOverdue && <Col style={{ display: 'flex', alignItems: 'center' }}>
-                    <Space>
-                        <Switch checked={showOnlyOverdue} onChange={checked => {
-                            setShowOnlyOverdue(checked);
-                            setPagination(previous => ({ ...previous, current: 1 }));
-                        }} />
-                        <span style={{ color: showOnlyOverdue ? 'red' : 'inherit', fontWeight: showOnlyOverdue ? 'bold' : 'normal' }}>
-                            Chỉ hiện ca Trễ SLA
-                        </span>
-                    </Space>
-                </Col>}
-            </Row>
+                        value={severityFilter}
+                        onChange={setSeverityFilter}
+                        options={severityOptions}
+                    />
+                    <label className="toolbar-field">
+                        <Switch size="small" aria-label="Chỉ hiện ca trễ SLA" checked={showOnlyOverdue}
+                            onChange={checked => setSearchParams(previous => {
+                                const next = new URLSearchParams(previous);
+                                if (checked) next.set('overdue', 'true'); else next.delete('overdue');
+                                return next;
+                            })} />
+                        <span>Trễ SLA</span>
+                    </label>
+                </>}
+            </div>
 
-            <Table
-                columns={columns.filter(column => visibleColumns[role].includes(column.key))
-                    .sort((left, right) => visibleColumns[role].indexOf(left.key) - visibleColumns[role].indexOf(right.key))}
-                dataSource={data}
-                rowKey="id"
-                loading={loading}
-                scroll={{ x: role === 'REPORTER' ? 760 : 1100 }}
-                locale={{ emptyText: role === 'REPORTER' ? 'Bạn chưa khai báo sự cố nào' : role === 'ANALYST' ? 'Chưa có ca được giao trong chế độ xem này' : 'Chưa có sự cố trong chế độ xem này' }}
-                pagination={{
-                    current: pagination.current,
-                    pageSize: pagination.pageSize,
-                    total: pagination.total,
-                    showSizeChanger: true,
-                }}
-                onChange={handleTableChange}
-            />
+            {loadError && <div className="list-error" role="alert">
+                Không thể tải danh sách sự cố.
+                <Button type="link" icon={<ReloadOutlined />} loading={loading} onClick={() => refreshCurrentView.current()}>Thử lại</Button>
+            </div>}
+
+            <section className="data-panel incident-results" aria-labelledby="incident-results-heading">
+                <div className="data-panel-heading">
+                    <h2 id="incident-results-heading">Danh sách hồ sơ</h2>
+                    {matchesQuery && <span className="data-muted" aria-live="polite">{total.toLocaleString('vi-VN')} hồ sơ</span>}
+                </div>
+                <div className="incident-desktop-table"><Table
+                    size="small"
+                    columns={orderedColumns}
+                    dataSource={visibleIncidents}
+                    rowKey="id"
+                    loading={loadingResults}
+                    scroll={{ x: role === 'REPORTER' ? 480 : 685 }}
+                    locale={{ emptyText: emptyMessage }}
+                    pagination={{
+                        current,
+                        pageSize: PAGE_SIZE,
+                        total,
+                        hideOnSinglePage: true,
+                        showSizeChanger: false,
+                        onChange: goToPage,
+                    }}
+                /></div>
+                <div className="incident-mobile-list">
+                    <Spin spinning={loadingResults}>
+                        {visibleIncidents.length ? <ul>
+                            {visibleIncidents.map(incident => <li key={incident.id}>
+                                <Link to={`/incidents/${incident.id}`} state={{ incidentListPath: listPath }}
+                                    className="incident-mobile-card" data-severity={incident.severity}>
+                                    <div className="incident-mobile-identifiers">
+                                        <span className="incident-code">{incident.incidentCode}</span>
+                                        <ArrowRightOutlined aria-hidden="true" />
+                                    </div>
+                                    <strong>{incident.title}</strong>
+                                    <div className="incident-mobile-tags">
+                                        <IncidentTag status={incident.status} />
+                                        {visibleColumns[role].includes('severity') && <IncidentTag severity={incident.severity} />}
+                                    </div>
+                                    <IncidentCardFields incident={incident} role={role} />
+                                    {incident.needsHandover && <span className="incident-attention">Cần bàn giao</span>}
+                                    {incident.escalatedAt && !incident.escalationAcknowledgedAt &&
+                                        <span className="incident-attention">Chờ xác nhận leo thang</span>}
+                                </Link>
+                            </li>)}
+                        </ul> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyMessage} />}
+                        <Pagination current={current} total={total} pageSize={PAGE_SIZE} onChange={goToPage}
+                            simple hideOnSinglePage showSizeChanger={false} />
+                    </Spin>
+                </div>
+            </section>
         </div>
     );
 };

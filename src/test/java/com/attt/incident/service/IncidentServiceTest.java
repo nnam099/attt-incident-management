@@ -2,6 +2,7 @@ package com.attt.incident.service;
 
 import com.attt.incident.dto.IncidentCreateRequest;
 import com.attt.incident.dto.AssignRequest;
+import com.attt.incident.dto.CommentRequest;
 import com.attt.incident.dto.IncidentResponse;
 import com.attt.incident.dto.StatusUpdateRequest;
 import com.attt.incident.entity.Incident;
@@ -10,6 +11,7 @@ import com.attt.incident.entity.IncidentSeverity;
 import com.attt.incident.entity.IncidentStatus;
 import com.attt.incident.entity.IoC;
 import com.attt.incident.entity.IoCStatus;
+import com.attt.incident.entity.IncidentLog;
 import com.attt.incident.entity.Role;
 import com.attt.incident.entity.RoleName;
 import com.attt.incident.entity.User;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 
@@ -56,6 +59,12 @@ class IncidentServiceTest {
     private EmailService emailService;
     @Mock
     private WebSocketNotificationService wsNotificationService;
+    @Spy
+    private IncidentSlaPolicy slaPolicy;
+    @Mock
+    private IncidentEscalationService escalationService;
+    @Mock
+    private com.attt.incident.repository.IncidentCycleRepository cycleRepository;
 
     @InjectMocks
     private IncidentService incidentService;
@@ -115,9 +124,9 @@ class IncidentServiceTest {
         when(authentication.getName()).thenReturn("testuser");
         when(authentication.getAuthorities()).thenAnswer(ignored ->
                 List.of(new SimpleGrantedAuthority("ROLE_HELPDESK")));
-        when(incidentRepository.findById(9L)).thenReturn(Optional.of(incident));
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
         when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
-        when(userRepository.findById(3L)).thenReturn(Optional.of(next));
+        when(userRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(next));
         when(incidentRepository.save(incident)).thenReturn(incident);
 
         incidentService.assignIncident(9L, request, authentication);
@@ -128,20 +137,43 @@ class IncidentServiceTest {
     }
 
     @Test
-    void containmentRequiresOperationalNote() {
+    void commentInvalidatesRelatedUsersDetailView() {
+        User assignee = User.builder().id(2L).username("analyst").build();
+        Incident incident = Incident.builder().id(9L).incidentCode("INC-2026-000009")
+                .severity(IncidentSeverity.HIGH).status(IncidentStatus.INVESTIGATING)
+                .reportedBy(mockUser).assignedTo(assignee).build();
+        CommentRequest request = new CommentRequest();
+        request.setContent("Đã kiểm tra nhật ký");
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
+        when(authentication.getName()).thenReturn("testuser");
+        when(authentication.getAuthorities()).thenAnswer(ignored ->
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+        when(auditService.append(any(), any(), eq("COMMENT"), isNull(), isNull(), anyString()))
+                .thenReturn(IncidentLog.builder().id(1L).build());
+
+        incidentService.addComment(9L, request, authentication);
+
+        verify(wsNotificationService).notifyIncidentUpdate("INC-2026-000009", "testuser", "analyst");
+    }
+
+    @Test
+    void canContainIncidentWithoutNote() {
         Incident incident = Incident.builder().id(9L).status(IncidentStatus.INVESTIGATING)
                 .reportedBy(mockUser).severity(IncidentSeverity.HIGH).build();
         StatusUpdateRequest request = new StatusUpdateRequest();
         request.setNewStatus(IncidentStatus.CONTAINED);
-        when(incidentRepository.findById(9L)).thenReturn(Optional.of(incident));
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
         when(authentication.getName()).thenReturn("testuser");
         when(authentication.getAuthorities()).thenAnswer(ignored ->
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
 
-        assertThrows(BadRequestException.class,
-                () -> incidentService.changeStatus(9L, request, authentication));
-        verify(incidentRepository, never()).save(any());
+        IncidentResponse response = incidentService.changeStatus(9L, request, authentication);
+
+        assertEquals(IncidentStatus.CONTAINED, response.getStatus());
+        verify(incidentRepository).save(incident);
+        verify(auditService).append(incident, mockUser, "STATUS_CHANGE", "INVESTIGATING", "CONTAINED", null);
     }
 
     @Test
@@ -153,7 +185,7 @@ class IncidentServiceTest {
         request.setNewStatus(IncidentStatus.CLOSED);
         request.setResolutionType(com.attt.incident.entity.ResolutionType.TRUE_POSITIVE);
         request.setNote("Xác nhận đóng sự cố");
-        when(incidentRepository.findById(9L)).thenReturn(Optional.of(incident));
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
         when(authentication.getName()).thenReturn("analyst");
         when(authentication.getAuthorities()).thenAnswer(ignored ->
                 List.of(new SimpleGrantedAuthority("ROLE_ANALYST")));
@@ -193,7 +225,7 @@ class IncidentServiceTest {
         Incident incident = Incident.builder().id(9L).status(IncidentStatus.INVESTIGATING)
                 .reportedBy(mockUser).severity(IncidentSeverity.HIGH).build();
         IoC removed = IoC.builder().id(12L).incident(incident).status(IoCStatus.REMOVED).build();
-        when(incidentRepository.findById(9L)).thenReturn(Optional.of(incident));
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
         when(iocRepository.findById(12L)).thenReturn(Optional.of(removed));
         when(authentication.getName()).thenReturn("testuser");
         when(authentication.getAuthorities()).thenAnswer(ignored ->
@@ -205,5 +237,52 @@ class IncidentServiceTest {
 
         verify(iocRepository, never()).save(any());
         verify(auditService, never()).append(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void closingNewOrTriageIncidentAsTruePositiveIsRejected() {
+        Incident incident = Incident.builder()
+                .id(9L)
+                .status(IncidentStatus.TRIAGE)
+                .reportedBy(mockUser)
+                .severity(IncidentSeverity.HIGH)
+                .build();
+        StatusUpdateRequest request = new StatusUpdateRequest();
+        request.setNewStatus(IncidentStatus.CLOSED);
+        request.setResolutionType(com.attt.incident.entity.ResolutionType.TRUE_POSITIVE);
+        request.setNote("Cố tình đóng sớm nhưng vẫn gắn TRUE_POSITIVE");
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
+        when(authentication.getName()).thenReturn("testuser");
+        when(authentication.getAuthorities()).thenAnswer(ignored ->
+                List.of(new SimpleGrantedAuthority("ROLE_MANAGER")));
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+
+        assertThrows(BadRequestException.class,
+                () -> incidentService.changeStatus(9L, request, authentication));
+        verify(incidentRepository, never()).save(any());
+    }
+
+    @Test
+    void duplicateActiveIocOnSameIncidentIsRejected() {
+        Incident incident = Incident.builder()
+                .id(9L)
+                .status(IncidentStatus.INVESTIGATING)
+                .reportedBy(mockUser)
+                .severity(IncidentSeverity.HIGH)
+                .build();
+        com.attt.incident.dto.IoCRequest request = new com.attt.incident.dto.IoCRequest();
+        request.setType(com.attt.incident.entity.IoCType.IPV4);
+        request.setValue("203.0.113.45");
+        when(incidentRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(incident));
+        when(authentication.getName()).thenReturn("testuser");
+        when(authentication.getAuthorities()).thenAnswer(ignored ->
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+        when(iocRepository.existsByIncidentIdAndTypeAndValueIgnoreCaseAndStatus(
+                9L, com.attt.incident.entity.IoCType.IPV4, "203.0.113.45", IoCStatus.ACTIVE)).thenReturn(true);
+
+        assertThrows(BadRequestException.class,
+                () -> incidentService.addIoC(9L, request, authentication));
+        verify(iocRepository, never()).save(any());
     }
 }

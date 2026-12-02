@@ -58,6 +58,14 @@ spring:
     timeout-per-shutdown-phase: 30s
 
 app:
+  incident:
+    on-call-users: ${APP_INCIDENT_ON_CALL_USERS:}
+  sla:
+    resolve:
+      critical-hours: ${APP_SLA_RESOLVE_CRITICAL_HOURS:4}
+      high-hours: ${APP_SLA_RESOLVE_HIGH_HOURS:24}
+      medium-hours: ${APP_SLA_RESOLVE_MEDIUM_HOURS:48}
+      low-hours: ${APP_SLA_RESOLVE_LOW_HOURS:72}
   notifications:
     email-enabled: ${MAIL_ENABLED:false}
   jwt:

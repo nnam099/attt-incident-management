@@ -1,6 +1,7 @@
 package com.attt.incident.dto;
 
 import com.attt.incident.entity.IncidentSeverity;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
@@ -8,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 @Getter
 @Setter
@@ -32,9 +33,11 @@ public class IncidentCreateRequest {
     private IncidentSeverity severity;
 
     @PastOrPresent(message = "Thời gian phát hiện không được ở tương lai")
-    private LocalDateTime detectedAt;
+    @JsonDeserialize(using = IncidentTimestampDeserializer.class)
+    private OffsetDateTime detectedAt;
     
     // Chỉ dùng cho script seed dữ liệu mẫu
     @PastOrPresent(message = "Thời gian tạo không được ở tương lai")
-    private LocalDateTime createdAt;
+    @JsonDeserialize(using = IncidentTimestampDeserializer.class)
+    private OffsetDateTime createdAt;
 }

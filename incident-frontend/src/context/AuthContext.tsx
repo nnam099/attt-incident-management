@@ -8,9 +8,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [user, setUser] = useState<AuthUser | null>(null);
     const [isInitializing, setIsInitializing] = useState(true);
 
-    const login = useCallback((token: string, username: string, roles: string[]) => {
+    const login = useCallback((token: string, profile: AuthUser) => {
         setAccessToken(token);
-        setUser({ username, roles });
+        setUser(profile);
     }, []);
 
     const logout = useCallback(async () => {
@@ -25,7 +25,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         let active = true;
         refreshSession()
-            .then(auth => { if (active) setUser({ username: auth.username, roles: auth.roles }); })
+            .then(({ username, fullName, roles }) => { if (active) setUser({ username, fullName, roles }); })
             .catch(() => clearTokens())
             .finally(() => { if (active) setIsInitializing(false); });
 

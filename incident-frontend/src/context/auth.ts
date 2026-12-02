@@ -1,10 +1,10 @@
 import { createContext, useContext } from 'react';
 
-export interface AuthUser { username: string; roles: string[]; }
+export interface AuthUser { username: string; fullName?: string | null; roles: string[]; }
 
 export interface AuthContextType {
     user: AuthUser | null;
-    login: (token: string, username: string, roles: string[]) => void;
+    login: (token: string, user: AuthUser) => void;
     logout: () => Promise<void>;
     isAuthenticated: boolean;
     isInitializing: boolean;

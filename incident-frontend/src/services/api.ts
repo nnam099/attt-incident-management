@@ -1,11 +1,10 @@
 import axios from 'axios';
+import type { AuthUser } from '../context/auth';
 
 let inMemoryToken: string | null = null;
 
-export interface AuthPayload {
+export interface AuthPayload extends AuthUser {
     token: string;
-    username: string;
-    roles: string[];
 }
 
 const localApiHost = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
@@ -19,7 +18,6 @@ export const getAccessToken = () => inMemoryToken;
 const api = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
-    headers: { 'Content-Type': 'application/json' },
 });
 
 let sessionRefreshInFlight: Promise<AuthPayload> | null = null;

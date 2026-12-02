@@ -10,6 +10,7 @@ import com.attt.incident.entity.User;
 import com.attt.incident.exception.BadRequestException;
 import com.attt.incident.exception.ResourceNotFoundException;
 import com.attt.incident.repository.RoleRepository;
+import com.attt.incident.repository.IncidentRepository;
 import com.attt.incident.repository.RefreshTokenRepository;
 import com.attt.incident.repository.UserRepository;
 import com.attt.incident.security.PasswordPolicy;
@@ -27,12 +28,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 @Service
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final IncidentRepository incidentRepository;
+    private final com.attt.incident.repository.SecurityAuditLogRepository securityAuditLogRepository;
+    private final WebSocketNotificationService wsNotificationService;
 
     @Transactional
     public UserResponse createUser(UserCreateRequest request) {
@@ -60,10 +65,12 @@ public class UserService {
 
     @Transactional
     public UserResponse updateUser(Long id, UserUpdateRequest request, String currentUsername) {
-        User user = getUser(id);
+        User user = getUserForUpdate(id);
 
         preventSelfLock(user, request.getEnabled(), currentUsername);
         preventSelfAdminRemoval(user, request.getRoles(), currentUsername);
+        Set<Role> newRoles = request.getRoles() == null ? null : getRolesFromNames(request.getRoles());
+        requireHandover(user, Boolean.FALSE.equals(request.getEnabled()) || removesAnalyst(user, newRoles));
         
         if (request.getFullName() != null) {
             user.setFullName(request.getFullName());
@@ -88,7 +95,7 @@ public class UserService {
             if (request.getRoles().isEmpty()) {
                 throw new BadRequestException("Người dùng phải có ít nhất một vai trò");
             }
-            user.setRoles(getRolesFromNames(request.getRoles()));
+            user.setRoles(newRoles);
         }
         
         user = userRepository.save(user);
@@ -107,12 +114,14 @@ public class UserService {
 
     @Transactional
     public UserResponse assignRoles(Long id, Set<String> roleNames, String currentUsername) {
-        User user = getUser(id);
+        User user = getUserForUpdate(id);
         if (roleNames == null || roleNames.isEmpty()) {
             throw new BadRequestException("Người dùng phải có ít nhất một vai trò");
         }
         preventSelfAdminRemoval(user, roleNames, currentUsername);
-        user.setRoles(getRolesFromNames(roleNames));
+        Set<Role> newRoles = getRolesFromNames(roleNames);
+        requireHandover(user, removesAnalyst(user, newRoles));
+        user.setRoles(newRoles);
         user = userRepository.save(user);
         return UserResponse.fromEntity(user);
     }
@@ -161,14 +170,39 @@ public class UserService {
 
     @Transactional
     public UserResponse lockUnlockAccount(Long id, boolean enabled, String currentUsername) {
-        User user = getUser(id);
+        User user = getUserForUpdate(id);
         preventSelfLock(user, enabled, currentUsername);
+        requireHandover(user, !enabled);
         if (!enabled && user.isEnabled()) {
             user.setTokenVersion(user.getTokenVersion() + 1);
             refreshTokenRepository.deleteByUser(user);
         }
         user.setEnabled(enabled);
         user = userRepository.save(user);
+        return UserResponse.fromEntity(user);
+    }
+
+    @Transactional
+    public UserResponse emergencyLock(Long id, String note, String currentUsername) {
+        User user = getUserForUpdate(id);
+        preventSelfLock(user, false, currentUsername);
+        user.setEnabled(false);
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        refreshTokenRepository.deleteByUser(user);
+        securityAuditLogRepository.save(com.attt.incident.entity.SecurityAuditLog.builder()
+                .username(currentUsername).action("ACCOUNT_EMERGENCY_DISABLED")
+                .details("Tài khoản: " + user.getUsername() + "\nLý do: " + note.strip()).build());
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            wsNotificationService.notifyIncidentUpdate("ACCOUNT_EMERGENCY_DISABLED", null, null);
+                        } catch (RuntimeException ex) {
+                            log.warn("Không thể cập nhật hàng bàn giao sau khi đã khóa tài khoản {}", id, ex);
+                        }
+                    }
+                });
         return UserResponse.fromEntity(user);
     }
 
@@ -198,10 +232,11 @@ public class UserService {
 
     @Transactional
     public void deleteUser(Long id, String currentUsername) {
-        User user = getUser(id);
+        User user = getUserForUpdate(id);
         if (currentUsername != null && user.getUsername().equalsIgnoreCase(currentUsername)) {
             throw new BadRequestException("Không thể tự xóa tài khoản quản trị của chính mình");
         }
+        requireHandover(user, true);
         try {
             userRepository.delete(user);
             userRepository.flush();
@@ -213,6 +248,23 @@ public class UserService {
     private User getUser(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng với id: " + id));
+    }
+
+    private User getUserForUpdate(Long id) {
+        return userRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng với id: " + id));
+    }
+
+    private boolean removesAnalyst(User user, Set<Role> newRoles) {
+        return newRoles != null && user.getRoles().stream().anyMatch(role -> role.getName() == RoleName.ANALYST)
+                && newRoles.stream().noneMatch(role -> role.getName() == RoleName.ANALYST);
+    }
+
+    private void requireHandover(User user, boolean leaving) {
+        if (leaving && incidentRepository.existsByAssignedToIdAndStatusNot(
+                user.getId(), com.attt.incident.entity.IncidentStatus.CLOSED)) {
+            throw new BadRequestException("Cần phân công lại các sự cố đang mở trước khi khóa, xóa hoặc gỡ vai trò Analyst");
+        }
     }
 
     private void preventSelfLock(User user, Boolean enabled, String currentUsername) {

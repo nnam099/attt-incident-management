@@ -17,4 +17,22 @@ public class StatusUpdateRequest {
     private String note;
     
     private com.attt.incident.entity.ResolutionType resolutionType;
+
+    @Size(max = 2000)
+    private String impactSummary;
+
+    @Size(max = 2000)
+    private String rootCauseAssessment;
+
+    @Size(max = 2000)
+    private String followUp;
+
+    @Size(max = 2000)
+    private String recoveryNotNeededReason;
+
+    @Size(max = 100)
+    private String followUpOwnerUsername;
+
+    @jakarta.validation.constraints.Future
+    private java.time.OffsetDateTime followUpDueAt;
 }

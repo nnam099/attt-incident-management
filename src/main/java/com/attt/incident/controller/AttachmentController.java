@@ -42,6 +42,22 @@ public class AttachmentController {
         return ResponseEntity.ok(responses);
     }
 
+    @DeleteMapping("/incidents/{incidentId}/attachments/{attachmentId}")
+    public ResponseEntity<Void> removeAttachment(
+            @PathVariable Long incidentId,
+            @PathVariable Long attachmentId,
+            Authentication authentication) {
+        attachmentService.removeAttachment(incidentId, attachmentId, authentication);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/incidents/{incidentId}/attachments/{attachmentId}/evidence")
+    public AttachmentResponse preserveEvidence(@PathVariable Long incidentId, @PathVariable Long attachmentId,
+            @jakarta.validation.Valid @RequestBody com.attt.incident.dto.EvidenceRequest request,
+            Authentication authentication) {
+        return attachmentService.preserveEvidence(incidentId, attachmentId, request, authentication);
+    }
+
     @GetMapping("/attachments/{attachmentId}/download")
     public ResponseEntity<Resource> downloadFile(
             @PathVariable Long attachmentId,

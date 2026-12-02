@@ -120,7 +120,7 @@ public class AuthController {
                 .toList();
 
         return ResponseEntity.ok(
-                new AuthResponse(accessToken, principal.getUsername(), roles));
+                new AuthResponse(accessToken, principal.getUsername(), user.getFullName(), roles));
     }
 
     // ── POST /api/auth/refresh ───────────────────────────────────────
@@ -138,7 +138,7 @@ public class AuthController {
             List<String> roles = principal.getAuthorities().stream().map(Object::toString).toList();
             response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie(rotated.token()).toString());
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-            return ResponseEntity.ok(new AuthResponse(accessToken, user.getUsername(), roles));
+            return ResponseEntity.ok(new AuthResponse(accessToken, user.getUsername(), user.getFullName(), roles));
         } catch (com.attt.incident.security.InvalidRefreshTokenException ex) {
             response.addHeader(HttpHeaders.SET_COOKIE, clearRefreshCookie().toString());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

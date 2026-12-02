@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, Space, Modal, Form, Input, Select, Tag, Switch, message, Typography, Popconfirm, Tooltip } from 'antd';
-import { PlusOutlined, EditOutlined, KeyOutlined, DeleteOutlined, UserOutlined, UnlockOutlined, StopOutlined } from '@ant-design/icons';
+import { App, Table, Button, Dropdown, Space, Modal, Form, Input, Select, Tag, Switch, Typography, Popconfirm, Tooltip } from 'antd';
+import { PlusOutlined, EditOutlined, KeyOutlined, DeleteOutlined, UserOutlined, UnlockOutlined, StopOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons';
 import api from '../services/api';
 import { useAuth } from '../context/auth';
 import { format } from 'date-fns';
+import PageHeading from '../components/PageHeading';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { Option } = Select;
 
 interface UserResponse {
@@ -32,24 +33,24 @@ const ROLE_COLOR_MAP: Record<string, string> = {
 
 const UserManagementPage: React.FC = () => {
     const { user: currentUser } = useAuth();
+    const { message, modal } = App.useApp();
     const [users, setUsers] = useState<UserResponse[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [emergencyTarget, setEmergencyTarget] = useState<UserResponse | null>(null);
+    const [emergencySubmitting, setEmergencySubmitting] = useState(false);
 
     // Create/Edit Modal state
     const [isModalVisible, setIsModalVisible] = useState(false);
-    const [isEditMode, setIsEditMode] = useState(false);
-    const [editingUserId, setEditingUserId] = useState<number | null>(null);
+    const [editingUser, setEditingUser] = useState<UserResponse | null>(null);
     const [submitting, setSubmitting] = useState(false);
-    const [form] = Form.useForm();
 
     // Reset Password Modal state
     const [isResetPwdModalOpen, setIsResetPwdModalOpen] = useState(false);
     const [resetPwdUser, setResetPwdUser] = useState<UserResponse | null>(null);
     const [resetPwdSubmitting, setResetPwdSubmitting] = useState(false);
-    const [resetPwdForm] = Form.useForm();
 
-    const fetchUsers = async () => {
+    const fetchUsers = React.useCallback(async () => {
         setLoading(true);
         try {
             const res = await api.get<UserResponse[]>('/admin/users');
@@ -59,35 +60,19 @@ const UserManagementPage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [message]);
 
     useEffect(() => {
         fetchUsers();
-    }, []);
+    }, [fetchUsers]);
 
     const showCreateModal = () => {
-        setIsEditMode(false);
-        setEditingUserId(null);
-        form.resetFields();
-        form.setFieldsValue({
-            enabled: true,
-            roles: ['REPORTER']
-        });
+        setEditingUser(null);
         setIsModalVisible(true);
     };
 
     const showEditModal = (user: UserResponse) => {
-        setIsEditMode(true);
-        setEditingUserId(user.id);
-        const cleanRoles = (user.roles || []).map(r => r.replace('ROLE_', ''));
-        form.setFieldsValue({
-            username: user.username,
-            email: user.email,
-            fullName: user.fullName,
-            department: user.department,
-            roles: cleanRoles,
-            enabled: user.enabled,
-        });
+        setEditingUser(user);
         setIsModalVisible(true);
     };
 
@@ -98,9 +83,9 @@ const UserManagementPage: React.FC = () => {
     const onFinish = async (values: any) => {
         setSubmitting(true);
         try {
-            if (isEditMode && editingUserId) {
+            if (editingUser) {
                 // Update user and roles in one request
-                await api.put(`/admin/users/${editingUserId}`, {
+                await api.put(`/admin/users/${editingUser.id}`, {
                     fullName: values.fullName,
                     email: values.email,
                     department: values.department,
@@ -153,6 +138,21 @@ const UserManagementPage: React.FC = () => {
         }
     };
 
+    const handleEmergencyLock = async ({ note }: { note: string }) => {
+        if (!emergencyTarget) return;
+        setEmergencySubmitting(true);
+        try {
+            await api.post(`/admin/users/${emergencyTarget.id}/emergency-lock`, { note });
+            message.success('Đã vô hiệu hóa, thu hồi phiên và đưa các ca mở vào hàng bàn giao');
+            setEmergencyTarget(null);
+            void fetchUsers();
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Không thể khóa khẩn cấp');
+        } finally {
+            setEmergencySubmitting(false);
+        }
+    };
+
     // Delete User
     const handleDeleteUser = async (user: UserResponse) => {
         if (user.username === currentUser?.username) {
@@ -190,7 +190,6 @@ const UserManagementPage: React.FC = () => {
     // Reset Password Modal
     const showResetPasswordModal = (user: UserResponse) => {
         setResetPwdUser(user);
-        resetPwdForm.resetFields();
         setIsResetPwdModalOpen(true);
     };
 
@@ -268,7 +267,7 @@ const UserManagementPage: React.FC = () => {
             render: (enabled: boolean, record: UserResponse) => {
                 const isCurrent = record.username === currentUser?.username;
                 return (
-                    <Space direction="vertical" size={4}>
+                    <Space orientation="vertical" size={4}>
                         {record.temporarilyLocked && <Tag color="error">Khóa tạm do đăng nhập sai</Tag>}
                     <Popconfirm
                         title={enabled ? "Vô hiệu hóa tài khoản này?" : "Kích hoạt tài khoản này?"}
@@ -280,6 +279,8 @@ const UserManagementPage: React.FC = () => {
                     >
                         <Tooltip title={isCurrent ? "Không thể tự vô hiệu hóa tài khoản" : (enabled ? "Nhấn để vô hiệu hóa" : "Nhấn để kích hoạt")}>
                             <Switch
+                                size="small"
+                                aria-label={`Trạng thái tài khoản ${record.username}`}
                                 checked={enabled}
                                 disabled={isCurrent}
                                 checkedChildren="Hoạt động"
@@ -295,65 +296,63 @@ const UserManagementPage: React.FC = () => {
             title: 'Ngày tạo',
             dataIndex: 'createdAt',
             key: 'createdAt',
-            render: (val: string) => val ? format(new Date(val), 'dd/MM/yyyy HH:mm') : '',
+            render: (val: string) => val && <span className="data-time">{format(new Date(val), 'dd/MM/yyyy HH:mm')}</span>,
         },
         {
             title: 'Hành động',
             key: 'action',
-            render: (_: any, record: UserResponse) => {
-                const isCurrent = record.username === currentUser?.username;
-                return (
-                    <Space size="small">
-                        <Button
-                            type="primary"
-                            size="small"
-                            icon={<EditOutlined />}
-                            onClick={() => showEditModal(record)}
-                        >
-                            Sửa
-                        </Button>
-                        <Button
-                            type="default"
-                            size="small"
-                            icon={<KeyOutlined />}
-                            onClick={() => showResetPasswordModal(record)}
-                        >
-                            Pass
-                        </Button>
-                        {record.failedLoginAttempts > 0 && <Button size="small" icon={<UnlockOutlined />}
-                            onClick={() => handleUnlockAttempts(record)}>
-                            {record.temporarilyLocked ? 'Mở khóa' : `Xóa ${record.failedLoginAttempts} lần lỗi`}
-                        </Button>}
-                        <Popconfirm title={`Thu hồi toàn bộ phiên của "${record.username}"?`}
-                            description="Mọi access token và refresh token hiện tại sẽ mất hiệu lực."
-                            onConfirm={() => handleRevokeSessions(record)} okText="Thu hồi" cancelText="Hủy">
-                            <Button size="small" icon={<StopOutlined />}>Thu hồi phiên</Button>
-                        </Popconfirm>
-                        <Popconfirm
-                            title={`Xóa tài khoản "${record.username}"?`}
-                            description="Hành động này không thể hoàn tác nếu người dùng chưa có dữ liệu lịch sử sự cố."
-                            onConfirm={() => handleDeleteUser(record)}
-                            disabled={isCurrent}
-                            okText="Xóa"
-                            cancelText="Hủy"
-                            okButtonProps={{ danger: true }}
-                        >
-                            <Tooltip title={isCurrent ? "Không thể tự xóa tài khoản của chính mình" : "Xóa tài khoản"}>
-                                <Button
-                                    danger
-                                    size="small"
-                                    icon={<DeleteOutlined />}
-                                    disabled={isCurrent}
-                                />
-                            </Tooltip>
-                        </Popconfirm>
-                    </Space>
-                );
-            },
+            width: 98,
+            render: (_: unknown, record: UserResponse) => (
+                <Dropdown trigger={['click']} menu={{ items: [
+                    { key: 'edit', icon: <EditOutlined />, label: 'Chỉnh sửa', onClick: () => showEditModal(record) },
+                    { key: 'reset', icon: <KeyOutlined />, label: 'Đặt lại mật khẩu', onClick: () => showResetPasswordModal(record) },
+                    record.failedLoginAttempts > 0 ? {
+                        key: 'unlock', icon: <UnlockOutlined />,
+                        label: record.temporarilyLocked ? 'Mở khóa đăng nhập' : `Xóa ${record.failedLoginAttempts} lần lỗi`,
+                        onClick: () => handleUnlockAttempts(record),
+                    } : null,
+                    {
+                        key: 'revoke', icon: <StopOutlined />, label: 'Thu hồi phiên',
+                        onClick: () => modal.confirm({
+                            title: `Thu hồi toàn bộ phiên của "${record.username}"?`,
+                            content: 'Mọi access token và refresh token hiện tại sẽ mất hiệu lực.',
+                            okText: 'Thu hồi', cancelText: 'Hủy',
+                            onOk: () => handleRevokeSessions(record),
+                        }),
+                    },
+                    {
+                        key: 'emergency', icon: <StopOutlined />, label: 'Khóa khẩn cấp', danger: true,
+                        disabled: !record.enabled || record.username === currentUser?.username,
+                        onClick: () => setEmergencyTarget(record),
+                    },
+                    {
+                        key: 'delete', icon: <DeleteOutlined />, label: 'Xóa tài khoản', danger: true,
+                        disabled: record.username === currentUser?.username,
+                        onClick: () => modal.confirm({
+                            title: `Xóa tài khoản "${record.username}"?`,
+                            content: 'Thao tác này không thể hoàn tác.',
+                            okText: 'Xóa', cancelText: 'Hủy', okButtonProps: { danger: true },
+                            onOk: () => handleDeleteUser(record),
+                        }),
+                    },
+                ] }}>
+                    <Button type="text" size="small" icon={<MoreOutlined />}
+                        aria-label={`Hành động cho ${record.username}`} />
+                </Dropdown>
+            ),
         },
     ];
 
-    const isCurrentAdminEditingSelf = isEditMode && users.find(u => u.id === editingUserId)?.username === currentUser?.username;
+    const isEditMode = editingUser != null;
+    const isCurrentAdminEditingSelf = editingUser?.username === currentUser?.username && isEditMode;
+    const initialUserValues = editingUser ? {
+        username: editingUser.username,
+        email: editingUser.email,
+        fullName: editingUser.fullName,
+        department: editingUser.department,
+        roles: editingUser.roles.map(role => role.replace('ROLE_', '')),
+        enabled: editingUser.enabled,
+    } : { enabled: true, roles: ['REPORTER'] };
     const filteredUsers = users.filter(user => {
         const query = searchText.trim().toLowerCase();
         if (!query) return true;
@@ -363,42 +362,49 @@ const UserManagementPage: React.FC = () => {
 
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <div>
-                    <div className="page-eyebrow">ADMINISTRATION / PEOPLE</div><Title level={2} className="page-title">Người dùng</Title>
-                    <Text type="secondary">Quản lý tài khoản, vai trò và quyền truy cập hệ thống.</Text>
-                </div>
-                <Space>
-                    <Input.Search allowClear placeholder="Tìm tài khoản, email, họ tên" style={{ width: 280 }}
-                        onSearch={setSearchText} onChange={event => { if (!event.target.value) setSearchText(''); }} />
-                    <Button type="primary" icon={<PlusOutlined />} onClick={showCreateModal} size="large">
-                        Thêm Người dùng
-                    </Button>
-                </Space>
+            <PageHeading title="Người dùng" actions={
+                <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={showCreateModal}>Thêm người dùng</Button>
+            } />
+
+            <div className="data-toolbar">
+                <Input.Search className="toolbar-search" aria-label="Tìm người dùng" allowClear placeholder="Tìm tài khoản, email, họ tên"
+                    onSearch={setSearchText} onChange={event => { if (!event.target.value) setSearchText(''); }} />
+                <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchUsers}>Làm mới</Button>
             </div>
 
-            <Table
-                columns={columns}
-                dataSource={filteredUsers}
-                rowKey="id"
-                loading={loading}
-                scroll={{ x: 1250 }}
-                pagination={{ pageSize: 10, showTotal: (total) => `Tổng số ${total} người dùng` }}
-            />
+            <section className="data-panel" aria-label="Danh sách người dùng">
+                <div className="data-panel-heading"><h2>{filteredUsers.length} người dùng</h2></div>
+                <Table size="small" columns={columns} dataSource={filteredUsers} rowKey="id" loading={loading}
+                    scroll={{ x: 960 }} pagination={{ pageSize: 10 }} />
+            </section>
+
+            <Modal title={emergencyTarget ? `Khóa khẩn cấp ${emergencyTarget.username}` : ''}
+                open={!!emergencyTarget} destroyOnHidden footer={null}
+                onCancel={() => setEmergencyTarget(null)} closable={!emergencySubmitting}
+                mask={{ closable: !emergencySubmitting }} keyboard={!emergencySubmitting}>
+                <Form layout="vertical" clearOnDestroy onFinish={handleEmergencyLock}>
+                    <Form.Item name="note" label="Lý do cần khóa ngay"
+                        rules={[{ required: true, whitespace: true, message: 'Nhập lý do khóa khẩn cấp' }]}>
+                        <Input.TextArea rows={3} maxLength={2000} />
+                    </Form.Item>
+                    <Button danger type="primary" htmlType="submit" loading={emergencySubmitting}>Vô hiệu hóa và thu hồi phiên</Button>
+                </Form>
+            </Modal>
 
             {/* Modal Tạo / Sửa người dùng */}
             <Modal
-                title={isEditMode ? "Sửa thông tin Người dùng" : "Thêm Người dùng mới"}
+                className="soc-dialog"
+                title={isEditMode ? 'Chỉnh sửa người dùng' : 'Thêm người dùng'}
                 open={isModalVisible}
                 onCancel={handleCancel}
                 footer={null}
                 destroyOnHidden
             >
                 <Form
-                    form={form}
+                    key={editingUser?.id ?? 'new-user'}
                     layout="vertical"
                     onFinish={onFinish}
-                    initialValues={{ enabled: true, roles: ['REPORTER'] }}
+                    initialValues={initialUserValues}
                 >
                     <Form.Item
                         name="username"
@@ -457,18 +463,15 @@ const UserManagementPage: React.FC = () => {
                         name="roles"
                         label="Vai trò (Roles)"
                         rules={[{ required: true, message: 'Vui lòng chọn ít nhất 1 vai trò!' }]}
+                        getValueFromEvent={(roles: string[]) => {
+                            if (isCurrentAdminEditingSelf && !roles.includes('ADMIN')) {
+                                message.warning('Bạn không thể tự gỡ vai trò ADMIN của chính mình');
+                                return [...roles, 'ADMIN'];
+                            }
+                            return roles;
+                        }}
                     >
-                        <Select
-                            mode="multiple"
-                            placeholder="Chọn vai trò"
-                            onChange={(selectedRoles: string[]) => {
-                                // Nếu admin đang sửa tài khoản của chính mình, không cho phép bỏ ADMIN
-                                if (isCurrentAdminEditingSelf && !selectedRoles.includes('ADMIN')) {
-                                    message.warning('Bạn không thể tự gỡ vai trò ADMIN của chính mình');
-                                    form.setFieldsValue({ roles: [...selectedRoles, 'ADMIN'] });
-                                }
-                            }}
-                        >
+                        <Select mode="multiple" placeholder="Chọn vai trò">
                             <Option value="ADMIN">Quản trị viên (ADMIN)</Option>
                             <Option value="MANAGER">Quản lý (MANAGER)</Option>
                             <Option value="ANALYST">Chuyên viên xử lý (ANALYST)</Option>
@@ -491,19 +494,18 @@ const UserManagementPage: React.FC = () => {
                         </Form.Item>
                     )}
 
-                    <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
-                        <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-                            <Button onClick={handleCancel}>Hủy</Button>
-                            <Button type="primary" htmlType="submit" loading={submitting}>
-                                {isEditMode ? 'Lưu thay đổi' : 'Tạo mới'}
-                            </Button>
-                        </Space>
-                    </Form.Item>
+                    <div className="form-actions">
+                        <Button onClick={handleCancel}>Hủy</Button>
+                        <Button type="primary" htmlType="submit" loading={submitting}>
+                            {isEditMode ? 'Lưu thay đổi' : 'Tạo người dùng'}
+                        </Button>
+                    </div>
                 </Form>
             </Modal>
 
             {/* Modal Đặt lại mật khẩu */}
             <Modal
+                className="soc-dialog"
                 title={`Đặt lại mật khẩu: ${resetPwdUser?.username || ''}`}
                 open={isResetPwdModalOpen}
                 onCancel={() => setIsResetPwdModalOpen(false)}
@@ -511,7 +513,6 @@ const UserManagementPage: React.FC = () => {
                 destroyOnHidden
             >
                 <Form
-                    form={resetPwdForm}
                     layout="vertical"
                     onFinish={handleResetPasswordSubmit}
                 >
@@ -549,14 +550,10 @@ const UserManagementPage: React.FC = () => {
                         <Input.Password placeholder="Nhập lại mật khẩu mới" />
                     </Form.Item>
 
-                    <Form.Item style={{ marginBottom: 0, marginTop: 20 }}>
-                        <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-                            <Button onClick={() => setIsResetPwdModalOpen(false)}>Hủy</Button>
-                            <Button type="primary" htmlType="submit" loading={resetPwdSubmitting}>
-                                Đổi mật khẩu
-                            </Button>
-                        </Space>
-                    </Form.Item>
+                    <div className="form-actions">
+                        <Button onClick={() => setIsResetPwdModalOpen(false)}>Hủy</Button>
+                        <Button type="primary" htmlType="submit" loading={resetPwdSubmitting}>Đặt lại mật khẩu</Button>
+                    </div>
                 </Form>
             </Modal>
         </div>

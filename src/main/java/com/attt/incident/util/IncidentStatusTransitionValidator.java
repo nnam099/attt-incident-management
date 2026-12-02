@@ -19,7 +19,7 @@ public class IncidentStatusTransitionValidator {
     static {
         ALLOWED_TRANSITIONS.put(IncidentStatus.NEW, EnumSet.of(IncidentStatus.TRIAGE, IncidentStatus.CLOSED)); // CLOSED for immediate False Positive
         ALLOWED_TRANSITIONS.put(IncidentStatus.TRIAGE, EnumSet.of(IncidentStatus.INVESTIGATING, IncidentStatus.CLOSED));
-        ALLOWED_TRANSITIONS.put(IncidentStatus.INVESTIGATING, EnumSet.of(IncidentStatus.CONTAINED, IncidentStatus.RECOVERED, IncidentStatus.RESOLVED));
+        ALLOWED_TRANSITIONS.put(IncidentStatus.INVESTIGATING, EnumSet.of(IncidentStatus.CONTAINED, IncidentStatus.RECOVERED, IncidentStatus.RESOLVED, IncidentStatus.TRIAGE));
         ALLOWED_TRANSITIONS.put(IncidentStatus.CONTAINED, EnumSet.of(IncidentStatus.RECOVERED, IncidentStatus.INVESTIGATING));
         ALLOWED_TRANSITIONS.put(IncidentStatus.RECOVERED, EnumSet.of(IncidentStatus.RESOLVED, IncidentStatus.INVESTIGATING));
         ALLOWED_TRANSITIONS.put(IncidentStatus.RESOLVED, EnumSet.of(IncidentStatus.CLOSED, IncidentStatus.INVESTIGATING));

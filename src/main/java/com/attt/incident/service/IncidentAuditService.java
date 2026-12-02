@@ -31,7 +31,7 @@ public class IncidentAuditService {
         String previousHash = logRepository.findFirstByIncidentIdOrderByIdDesc(incident.getId())
                 .map(IncidentLog::getRecordHash)
                 .orElse("");
-        LocalDateTime createdAt = LocalDateTime.now()
+        LocalDateTime createdAt = com.attt.incident.util.IncidentTime.now()
                 .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         IncidentLog log = IncidentLog.builder()
                 .incident(incident)

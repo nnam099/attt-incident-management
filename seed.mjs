@@ -1,6 +1,8 @@
 const API_URL = (process.env.SEED_API_URL || 'http://localhost:8080/api').replace(/\/$/, '');
 const SEED_USERNAME = process.env.SEED_USERNAME || 'admin';
 const SEED_PASSWORD = process.env.SEED_PASSWORD;
+const REVIEWER_USERNAME = process.env.SEED_REVIEWER_USERNAME;
+const REVIEWER_PASSWORD = process.env.SEED_REVIEWER_PASSWORD;
 
 function randomPastDate(daysAgoStart, daysAgoEnd) {
     const start = new Date();
@@ -40,6 +42,16 @@ async function apiCall(endpoint, method, token, body) {
     return res.json().catch(() => ({})); // Some endpoints return empty body
 }
 
+async function login(username, password) {
+    const response = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+    });
+    if (!response.ok) throw new Error(`Không thể đăng nhập tài khoản ${username}`);
+    return (await response.json()).token;
+}
+
 async function seedData() {
     if (!SEED_PASSWORD) {
         console.error('Thiếu SEED_PASSWORD. Hãy truyền mật khẩu qua biến môi trường.');
@@ -48,17 +60,15 @@ async function seedData() {
     }
     console.log("Đang đăng nhập hệ thống...");
     try {
-        const loginRes = await fetch(`${API_URL}/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: SEED_USERNAME, password: SEED_PASSWORD })
-        });
-        
-        if (!loginRes.ok) throw new Error("Đăng nhập thất bại!");
-        const { token } = await loginRes.json();
+        const token = await login(SEED_USERNAME, SEED_PASSWORD);
+        const reviewerToken = REVIEWER_USERNAME && REVIEWER_PASSWORD && REVIEWER_USERNAME !== SEED_USERNAME
+            ? await login(REVIEWER_USERNAME, REVIEWER_PASSWORD) : undefined;
         console.log("Đăng nhập thành công! Đang tạo dữ liệu mẫu SOC...");
 
         const categories = await apiCall('/categories', 'GET', token);
+        const [analyst] = await apiCall('/users/assignees', 'GET', token);
+        if (!analyst) console.log('Chưa có Analyst. Dữ liệu mẫu sẽ dừng ở bước phân loại.');
+        if (!reviewerToken) console.log('Ca thật mức cao sẽ chờ người duyệt độc lập.');
         const categoryIds = new Map(categories.map(category => [category.name, category.id]));
 
         let count = 0;
@@ -68,6 +78,7 @@ async function seedData() {
                 throw new Error(`Không tìm thấy danh mục "${inc.categoryName}" trên server`);
             }
             const createdAt = randomPastDate(inc.daysAgo + 1, inc.daysAgo).toISOString();
+            const demonstrateEscalation = inc.severity === 'CRITICAL' && inc.categoryName === 'Mã độc (Malware)';
             
             // 1. Khởi tạo sự cố
             const incidentRes = await apiCall('/incidents', 'POST', token, {
@@ -82,9 +93,10 @@ async function seedData() {
             console.log(`[+] Đã tạo: ${inc.title} (ID: ${incId})`);
 
             // 2. Phân loại (TRIAGE)
-            if (Math.random() > 0.1) {
-                await apiCall(`/incidents/${incId}/status`, 'PATCH', token, {
-                    newStatus: 'TRIAGE', note: 'Phân loại tự động'
+            if (demonstrateEscalation || Math.random() > 0.1) {
+                const triaged = await apiCall(`/incidents/${incId}/triage`, 'PATCH', token, {
+                    categoryId, severity: demonstrateEscalation ? 'HIGH' : inc.severity,
+                    affectedSystem: inc.affectedSystem, note: 'Phân loại dữ liệu minh họa'
                 });
 
                 // Thêm IoCs ngẫu nhiên
@@ -106,21 +118,46 @@ async function seedData() {
                 }
 
                 // 3. Tiến hành điều tra và xử lý
-                if (Math.random() > 0.2) {
+                if (analyst && (demonstrateEscalation || Math.random() > 0.2)) {
+                    await apiCall(`/incidents/${incId}/assign`, 'PATCH', token, { assigneeUserId: analyst.id });
                     await apiCall(`/incidents/${incId}/status`, 'PATCH', token, {
                         newStatus: 'INVESTIGATING', note: 'Chuyển Tier 2'
                     });
+                    if (demonstrateEscalation) {
+                        await apiCall(`/incidents/${incId}/severity`, 'PATCH', token, {
+                            severity: 'CRITICAL', note: 'Phạm vi ảnh hưởng tăng trong quá trình điều tra mô phỏng'
+                        });
+                    }
+                    if (inc.severity === 'CRITICAL') {
+                        await apiCall(`/incidents/${incId}/escalation/acknowledge`, 'POST', token, {
+                            note: 'Đã xác nhận điều phối ca nghiêm trọng'
+                        });
+                    }
 
                     // 4. Đóng sự cố đối với một số ca cũ
                     if (inc.daysAgo > 5) {
+                        for (const task of triaged.tasks.filter(task => task.required && !task.isCompleted)) {
+                            await apiCall(`/incidents/${incId}/tasks/${task.id}/toggle`, 'PATCH', token, {});
+                        }
                         await apiCall(`/incidents/${incId}/status`, 'PATCH', token, {
                             newStatus: 'RESOLVED', note: 'Đã khắc phục xong'
                         });
-                        
-                        const isTruePositive = Math.random() > 0.3;
-                        await apiCall(`/incidents/${incId}/status`, 'PATCH', token, {
-                            newStatus: 'CLOSED', 
+                        const isTruePositive = demonstrateEscalation || Math.random() > 0.3;
+                        const needsIndependentReview = isTruePositive && ['HIGH', 'CRITICAL'].includes(inc.severity);
+                        if (needsIndependentReview && !reviewerToken) {
+                            console.log('    -> Chờ duyệt độc lập');
+                            count++;
+                            continue;
+                        }
+                        await apiCall(`/incidents/${incId}/status`, 'PATCH', needsIndependentReview ? reviewerToken : token, {
+                            newStatus: 'CLOSED',
                             note: 'Nghiệm thu đóng sự cố',
+                            impactSummary: 'Đã xác nhận phạm vi ảnh hưởng trong kịch bản minh họa.',
+                            rootCauseAssessment: 'Đã ghi nhận nguyên nhân trong kết quả điều tra mô phỏng.',
+                            followUp: 'Rà soát các biện pháp phòng ngừa trong kỳ tiếp theo.',
+                            followUpOwnerUsername: analyst.username,
+                            followUpDueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+                            recoveryNotNeededReason: 'Kịch bản mẫu không thực hiện khôi phục dịch vụ thực tế.',
                             resolutionType: isTruePositive ? 'TRUE_POSITIVE' : 'FALSE_POSITIVE'
                         });
                         console.log(`    -> Đã đóng sự cố (Resolution: ${isTruePositive ? 'TRUE_POSITIVE' : 'FALSE_POSITIVE'})`);

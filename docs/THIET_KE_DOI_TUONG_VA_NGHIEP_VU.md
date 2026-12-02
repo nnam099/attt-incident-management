@@ -1,8 +1,8 @@
 # BÁO CÁO THIẾT KẾ ĐỐI TƯỢNG VÀ ĐẶC TẢ NGHIỆP VỤ CHI TIẾT
-## HỆ THỐNG QUẢN LÝ SỰ CỐ AN TOÀN THÔNG TIN CHUẨN SOC (SECURITY OPERATIONS CENTER)
+## HỆ THỐNG QUẢN LÝ SỰ CỐ AN TOÀN THÔNG TIN THAM CHIẾU QUY TRÌNH SOC
 **Học phần:** Phân tích và Thiết kế Hệ thống Thông tin (PTTK HTTT)<br>
 **Đơn vị:** Học viện Công nghệ Bưu chính Viễn thông (PTIT)<br>
-**Phiên bản tài liệu:** 1.0 — Chuẩn hóa theo mã nguồn & Kiến trúc triển khai thực tế
+**Phiên bản tài liệu:** 1.0 — Đối chiếu với mã nguồn hiện tại
 
 ---
 
@@ -14,7 +14,7 @@
    - 2.1. Đối tượng Người dùng & Vai trò (`User`, `Role`, `UserRole`)
    - 2.2. Đối tượng Sự cố ATTT (`Incident` - Thực thể trung tâm)
    - 2.3. Đối tượng Danh mục Phân loại Sự cố (`IncidentCategory`)
-   - 2.4. Đối tượng Nhật ký Kiểm toán Chuỗi băm (`IncidentLog`)
+   - 2.4. Đối tượng Nhật ký Kiểm toán (`IncidentLog`)
    - 2.5. Đối tượng Chỉ số Thỏa hiệp (`IoC` - Indicator of Compromise)
    - 2.6. Đối tượng Nhiệm vụ Quy trình Ứng phó (`IncidentTask` / Playbook)
    - 2.7. Đối tượng Tệp Chứng cứ Đính kèm (`IncidentAttachment`)
@@ -40,15 +40,17 @@
 # 1. TỔNG QUAN HỆ THỐNG VÀ CÁC TÁC NHÂN
 
 ## 1.1. Bối cảnh và Mục tiêu Hệ thống
-Trong môi trường an ninh mạng doanh nghiệp, Trung tâm Điều hành An ninh mạng (**SOC - Security Operations Center**) đòi hỏi một quy trình quản lý sự cố chặt chẽ nhằm giảm thiểu tối đa thời gian phát hiện và thời gian khắc phục sự cố. Hệ thống **Quản lý Sự cố ATTT** được thiết kế dựa trên tiêu chuẩn quản lý sự cố quốc tế **NIST SP 800-61 Rev. 2** và chu trình **SANS Incident Response Framework** gồm 6 giai đoạn:
+Trong môi trường doanh nghiệp, việc xử lý sự cố ATTT cần một quy trình thống nhất để phân công trách nhiệm, theo dõi thời hạn và lưu vết quyết định. Luồng trạng thái của hệ thống tham khảo mô hình xử lý trong **NIST SP 800-61 Rev. 2** và tài liệu của SANS:
 $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text{Containment} \longrightarrow \text{Eradication} \longrightarrow \text{Recovery} \longrightarrow \text{Lessons Learned}$$
 
+NIST SP 800-61 Rev. 3 đã thay thế Rev. 2 từ tháng 04/2025 và đặt ứng phó sự cố trong bối cảnh Cybersecurity Framework 2.0. Rev. 2 vẫn được nêu tại đây để giải thích nguồn gốc của mô hình trạng thái đã triển khai; hệ thống không tuyên bố đạt chứng nhận hay tuân thủ đầy đủ một tiêu chuẩn NIST.
+
 **Mục tiêu cốt lõi của hệ thống:**
-1. **Chuẩn hóa vòng đời sự cố:** Chuyển đổi trạng thái có kiểm soát nghiêm ngặt: `NEW` $\rightarrow$ `TRIAGE` $\rightarrow$ `INVESTIGATING` $\rightarrow$ `CONTAINED` $\rightarrow$ `RECOVERED` $\rightarrow$ `RESOLVED` $\rightarrow$ `CLOSED` (và `REOPENED` khi cần).
-2. **Cam kết mức chất lượng dịch vụ (SLA Tracking):** Tự động tính toán thời hạn tiếp nhận ban đầu (MTTA - Mean Time to Acknowledge) và thời hạn giải quyết triệt để (MTTR - Mean Time to Resolve) dựa trên mức độ nghiêm trọng (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`).
+1. **Quản lý vòng đời sự cố:** Chuyển đổi trạng thái theo các quy tắc đã định nghĩa: `NEW` $\rightarrow$ `TRIAGE` $\rightarrow$ `INVESTIGATING` $\rightarrow$ `CONTAINED` $\rightarrow$ `RECOVERED` $\rightarrow$ `RESOLVED` $\rightarrow$ `CLOSED` (và `REOPENED` khi cần).
+2. **Theo dõi thời hạn xử lý (SLA Tracking):** Tự động tính thời hạn tiếp nhận và thời hạn giải quyết dựa trên mức độ nghiêm trọng (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`).
 3. **Truy vết chứng cứ số (Digital Forensics):** Hỗ trợ lưu trữ, phân loại các chỉ số thỏa hiệp (**IoC** - Indicators of Compromise), tài liệu bằng chứng đính kèm và danh mục nhiệm vụ ứng phó (**Playbook Tasks**).
-4. **Nhật ký kiểm toán chống chối bỏ (Tamper-evident Audit Trail):** Sử dụng chuỗi băm mật mã học **SHA-256** liên kết tuần tự (tương tự công nghệ Blockchain) để đảm bảo toàn vẹn nhật ký xử lý sự cố, không thể bị xóa sửa trái phép.
-5. **Bảo mật dữ liệu tối cao:** Mã hóa trường dữ liệu mô tả nhạy cảm bằng **AES-GCM 256-bit**, cơ chế chống Brute-Force lockout tài khoản, phân quyền dựa trên vai trò (**RBAC**).
+4. **Nhật ký có khả năng phát hiện sửa đổi (Tamper-evident Audit Trail):** Sử dụng chuỗi băm **SHA-256** liên kết tuần tự để kiểm tra tính nhất quán của lịch sử xử lý sự cố.
+5. **Bảo vệ dữ liệu:** Mã hóa trường mô tả bằng **AES-GCM 256-bit**, giới hạn số lần đăng nhập sai và phân quyền dựa trên vai trò (**RBAC**).
 
 ---
 
@@ -115,7 +117,10 @@ $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text
   | `description` | `String` | TEXT (Mã hóa AES-GCM) | Mô tả chi tiết sự cố (được tự động mã hóa AES-GCM trong DB) |
   | `affectedSystem` | `String` | varchar(255) | Hệ thống/máy chủ bị ảnh hưởng (vd: Core Banking, Web Portal) |
   | `category` | `IncidentCategory` | FK $\rightarrow$ `incident_categories.id` | Loại sự cố ATTT |
-  | `severity` | `IncidentSeverity` (Enum) | NOT NULL, varchar(20) | Mức độ nghiêm trọng: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+  | `reportedSeverity` / `severity` | `IncidentSeverity` (Enum) | varchar(20) | Mức ước lượng của người báo cáo và mức dùng cho vận hành. Sau phân loại, `severity` là mức đã xác nhận. |
+  | `triagedAt` | `LocalDateTime` | Nullable | Mốc xác nhận phân loại. Bắt buộc có trước khi điều tra. |
+  | `duplicateOf` | `Incident` | FK tự tham chiếu, nullable | Hồ sơ gốc được tạo trước nếu khai báo trùng. |
+  | `cycleNumber` / `cycleStartedAt` | `int` / `LocalDateTime` | NOT NULL | Số và mốc bắt đầu lượt xử lý hiện tại. Lượt hoàn tất cũ lưu trong `incident_cycles` khi mở lại. |
   | `status` | `IncidentStatus` (Enum) | NOT NULL, varchar(30) | Trạng thái vòng đời sự cố |
   | `reportedBy` | `User` | FK $\rightarrow$ `users.id` | Người phát hiện/khai báo sự cố |
   | `assignedTo` | `User` | FK $\rightarrow$ `users.id`, Nullable | Chuyên viên SOC được phân công xử lý |
@@ -125,7 +130,7 @@ $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text
   | `resolveDueAt` | `LocalDateTime` | Nullable, Indexed | Hạn chót giải quyết sự cố theo SLA (MTTR Target) |
   | `resolvedAt` | `LocalDateTime` | Nullable | Thời điểm chuyên viên hoàn thành khắc phục (`RESOLVED`) |
   | `closedAt` | `LocalDateTime` | Nullable | Thời điểm Manager/Admin phê duyệt đóng sự cố (`CLOSED`) |
-  | `resolutionType` | `ResolutionType` (Enum) | Nullable, varchar(30) | Kết luận bản chất: `TRUE_POSITIVE`, `FALSE_POSITIVE`, `BENIGN`, `NOT_APPLICABLE` |
+  | `resolutionType` | `ResolutionType` (Enum) | Nullable, varchar(30) | Kết luận: `TRUE_POSITIVE`, `FALSE_POSITIVE`, `BENIGN`, `NOT_APPLICABLE`, `DUPLICATE`. |
   | `slaWarningSent` | `boolean` | NOT NULL, Default: `false` | Cờ ghi nhận đã gửi cảnh báo SLA sắp hạn hay chưa |
   | `version` | `long` | NOT NULL, Default: `0` | Trường hỗ trợ Optimistic Locking chống xung đột ghi đồng thời |
   | `createdAt` | `LocalDateTime` | NOT NULL, Default: `now()` | Thời điểm tạo sự cố trên hệ thống |
@@ -150,10 +155,10 @@ $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text
 
 ---
 
-## 2.4. Đối tượng Nhật ký Kiểm toán Chuỗi băm (`IncidentLog`)
+## 2.4. Đối tượng Nhật ký Kiểm toán (`IncidentLog`)
 
-- **Ý nghĩa nghiệp vụ:** Lưu vết toàn bộ lịch sử thao tác trên sự cố (đổi trạng thái, phân công, bình luận, thêm/xóa IoC, đổi thông tin). Dữ liệu là **Append-only** (chỉ thêm, không xóa sửa).
-- **Cơ chế Blockchain Hash Chaining:** Mỗi bản ghi log được liên kết mật mã với bản ghi log liền trước thông qua trường `previousHash` và tự sinh ra `recordHash` bằng thuật toán SHA-256.
+- **Ý nghĩa nghiệp vụ:** Lưu vết các thao tác nghiệp vụ trên sự cố như đổi trạng thái, phân công, bình luận, thêm/xóa IoC và cập nhật thông tin. Ứng dụng chỉ cung cấp thao tác thêm bản ghi, không cung cấp API sửa hoặc xóa nhật ký.
+- **Cơ chế hash chain:** Mỗi bản ghi được liên kết với bản ghi liền trước thông qua `previousHash`; `recordHash` được tính bằng SHA-256. Cơ chế này hỗ trợ phát hiện nội dung hoặc thứ tự bản ghi không còn nhất quán, nhưng không thay thế chữ ký số hay kho lưu trữ bất biến ở tầng hạ tầng.
 - **Thuộc tính:**
   | Thuộc tính | Kiểu dữ liệu | Ràng buộc | Diễn giải |
   | :--- | :--- | :--- | :--- |
@@ -205,7 +210,7 @@ $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text
 
 ## 2.7. Đối tượng Tệp Chứng cứ Đính kèm (`IncidentAttachment`)
 
-- **Ý nghĩa nghiệp vụ:** Lưu trữ các tệp bằng chứng số: file log trích xuất, ảnh chụp màn hình hiện trường, mẫu email lừa đảo (.eml), gói tin bắt được (.pcap).
+- **Ý nghĩa nghiệp vụ:** Lưu tệp hỗ trợ quá trình xử lý sự cố. Phiên bản hiện tại chấp nhận ảnh JPEG/PNG, PDF và tệp văn bản; nội dung được kiểm tra kích thước, MIME và chữ ký tệp trước khi lưu.
 - **Thuộc tính:**
   | Thuộc tính | Kiểu dữ liệu | Ràng buộc | Diễn giải |
   | :--- | :--- | :--- | :--- |
@@ -240,7 +245,7 @@ $$\text{Preparation} \longrightarrow \text{Identification} \longrightarrow \text
 ## 2.9. Đối tượng Xác thực & An ninh (`RefreshToken`, `SecurityAuditLog`)
 
 ### A. Đối tượng `RefreshToken`
-- **Ý nghĩa nghiệp vụ:** Lưu trữ token làm mới phiên đăng nhập dạng HttpOnly Secure Cookie, hỗ trợ xoay vòng token (Token Rotation) và phòng ngừa tấn công đánh cắp phiên.
+- **Ý nghĩa nghiệp vụ:** Lưu giá trị băm của refresh token; token gốc được gửi bằng HttpOnly cookie. Cơ chế xoay vòng làm giảm khả năng tái sử dụng token cũ sau khi refresh thành công.
 - **Thuộc tính:** `id` (PK), `user` (FK), `token` (Unique), `expiryDate` (Thời điểm hết hạn).
 
 ### B. Đối tượng `SecurityAuditLog`
@@ -412,7 +417,7 @@ Mật khẩu người dùng bắt buộc thỏa mãn toàn bộ tiêu chí an to
 2. **Quy tắc sinh mã sự cố tự động (Incident Code):**
    - Sinh mã duy nhất dạng: `INC-YYYY-XXXXXX` (Trong đó `YYYY` là năm hiện tại, `XXXXXX` là số thứ tự 6 chữ số tăng dần từ PostgreSQL Sequence). Ví dụ: `INC-2026-000001`.
 3. **Quy tắc tính toán thời hạn SLA tự động:**
-   Thời hạn giải quyết (MTTR) và tiếp nhận (MTTA) được tính tự động từ thời điểm tạo dựa theo ma trận:
+   Hạn xử lý và hạn tiếp nhận ban đầu dựa vào mức ước lượng hoặc mặc định theo danh mục. Đây là cấu hình mẫu của đồ án. Mức chính thức ở bước phân loại cập nhật hạn xử lý từ đầu lượt, giữ nguyên hạn tiếp nhận.
    | Mức độ (Severity) | Thời hạn Giải quyết (`resolveDueAt`) | Thời hạn Tiếp nhận (`ackDueAt`) | Công thức tính tiếp nhận |
    | :--- | :--- | :--- | :--- |
    | **CRITICAL** | $4 \text{ giờ}$ | $1 \text{ giờ}$ | $\max(1, \text{ResolveHours} / 4)$ |
@@ -420,15 +425,15 @@ Mật khẩu người dùng bắt buộc thỏa mãn toàn bộ tiêu chí an to
    | **MEDIUM** | $48 \text{ giờ}$ | $12 \text{ giờ}$ | $\max(1, \text{ResolveHours} / 4)$ |
    | **LOW** | $72 \text{ giờ}$ | $18 \text{ giờ}$ | $\max(1, \text{ResolveHours} / 4)$ |
 
-4. **Tự động gắn Playbook Tasks (Quy trình ứng phó mẫu):**
-   Dựa trên tên danh mục được chọn, hệ thống tự động khởi tạo danh sách các đầu việc chuẩn:
+4. **Tự động gắn Playbook Tasks khi xác nhận phân loại:**
+   Hệ thống gắn các đầu việc bắt buộc theo danh mục đã xác nhận. Nhiệm vụ thêm thủ công là tùy chọn. Khi đổi danh mục, nhiệm vụ mẫu cũ được giữ để truy vết:
    - *Phishing:* (1) Cô lập email nghi ngờ $\rightarrow$ (2) Block sender/domain $\rightarrow$ (3) Reset mật khẩu tài khoản $\rightarrow$ (4) Kiểm tra mailbox rules.
    - *Mã độc / Malware:* (1) Cô lập thiết bị $\rightarrow$ (2) Quét EDR/antivirus $\rightarrow$ (3) Thu thập hash mẫu $\rightarrow$ (4) Kiểm tra lateral movement.
    - *Rò rỉ dữ liệu:* (1) Khoanh vùng dữ liệu lộ lọt $\rightarrow$ (2) Vô hiệu hóa tài khoản $\rightarrow$ (3) Đánh giá phạm vi $\rightarrow$ (4) Báo cáo Manager.
    - *Truy cập trái phép:* (1) Vô hiệu hóa phiên đăng nhập $\rightarrow$ (2) Reset xác thực $\rightarrow$ (3) Rà soát access log $\rightarrow$ (4) Kiểm tra cấu hình.
 5. **Thông báo tức thời:**
    - Gửi email xác nhận tiếp nhận đến `reportedBy`.
-   - Gửi email thông báo sự cố mới cần phân công đến toàn bộ chuyên viên `HELPDESK`.
+   - Gửi email thông báo đến Helpdesk theo phòng ban ghi nhận lúc tạo hồ sơ. Ca không có phòng ban vào hàng tiếp nhận chung.
    - Phát sự kiện WebSocket qua kênh `/topic/incidents` để cập nhật Dashboard trực tiếp.
 
 ---
@@ -438,18 +443,21 @@ Mật khẩu người dùng bắt buộc thỏa mãn toàn bộ tiêu chí an to
 ### A. Phân loại Sơ bộ (Triage)
 - Đội ngũ Helpdesk kiểm tra tính hợp lệ của thông tin khai báo.
 - Chuyển trạng thái từ `NEW` $\rightarrow$ `TRIAGE`.
-- Khi chuyển sang `TRIAGE`, hệ thống tự động ghi nhận thời điểm tiếp nhận thực tế (`acknowledgedAt = now()`), hoàn thành chỉ số SLA MTTA.
+- Khi chuyển sang `TRIAGE`, hệ thống ghi nhận `acknowledgedAt = now()` để tính thời gian tiếp nhận và đối chiếu Ack SLA.
+- Helpdesk, Manager hoặc Admin xác nhận danh mục, mức độ, hệ thống ảnh hưởng và căn cứ qua `PATCH /api/incidents/{id}/triage`. Xác nhận từ `NEW` đồng thời tiếp nhận hồ sơ. `triagedAt` phân biệt hồ sơ đã xác nhận với hồ sơ mới được tiếp nhận.
+- Hồ sơ trùng liên kết đến hồ sơ gốc được tạo trước. Manager hoặc Admin đóng với kết luận `DUPLICATE`. Trước khi điều tra, hồ sơ cần được phân loại, có Analyst đang hoạt động và không còn gắn cờ trùng.
 
 ### B. Điều phối & Phân công Chuyên viên (Assignment)
 1. **Thẩm quyền phân công:**
-   - `HELPDESK`: Chỉ được phép phân công khi sự cố ở trạng thái `NEW` hoặc `TRIAGE`.
-   - `MANAGER` / `ADMIN`: Có quyền phân công hoặc tái phân công ở mọi trạng thái.
+   - `HELPDESK`: Chỉ được phân công ca `NEW` hoặc `TRIAGE` thuộc hàng tiếp nhận cùng phòng ban.
+   - `MANAGER` / `ADMIN`: Có quyền phân công hoặc tái phân công, trừ hồ sơ đang chờ duyệt hoặc đã đóng.
 2. **Quy tắc chọn người xử lý:**
    - Tài khoản được phân công bắt buộc phải có vai trò `ROLE_ANALYST` và tài khoản đang hoạt động (`enabled = true`).
+   - Bàn giao các ca còn mở trước khi vô hiệu hóa theo kế hoạch, xóa hoặc gỡ vai trò Analyst. Khi cần khóa khẩn cấp, Admin ghi lý do và vô hiệu hóa ngay. Hệ thống thu hồi token, ghi audit và đưa các ca chưa đóng của tài khoản đó vào hàng cần bàn giao.
 3. **Hành động hệ thống:**
    - Cập nhật trường `assigned_to` của sự cố.
    - Ghi nhật ký kiểm toán: `actionType = "ASSIGNMENT"`, lưu `oldValue` (người cũ) và `newValue` (người mới).
-   - Đẩy thông báo WebSocket riêng biệt đến kênh cá nhân của chuyên viên: `/topic/user.{username}.assignments`.
+   - Gửi thông báo phân công vào hàng đợi cá nhân `/user/queue/notifications`. Danh sách cập nhật qua `/user/queue/incidents`.
 
 ---
 
@@ -468,6 +476,7 @@ stateDiagram-v2
     INVESTIGATING --> CONTAINED : Đã cô lập nguy cơ
     INVESTIGATING --> RECOVERED : Đã khôi phục dịch vụ
     INVESTIGATING --> RESOLVED : Đã khắc phục triệt để
+    INVESTIGATING --> TRIAGE : Quản lý yêu cầu phân loại lại
     CONTAINED --> RECOVERED : Khôi phục sau cô lập
     CONTAINED --> INVESTIGATING : Phát hiện lan rộng
     RECOVERED --> RESOLVED : Hoàn tất kiểm thử an toàn
@@ -509,27 +518,32 @@ Trong đó:
 
 ### A. Giải quyết Sự cố (`RESOLVED`)
 - **Điều kiện:** Chuyên viên xử lý (`assignedTo`) hoặc Quản lý (`MANAGER`/`ADMIN`) thực hiện.
-- **Ràng buộc:** Bắt buộc nhập nội dung ghi chú giải trình (`request.note`).
+- **Điều kiện trình duyệt:** Hoàn tất toàn bộ nhiệm vụ bắt buộc và nhập tóm tắt xử lý. Có thể bỏ qua các bước trạng thái trung gian khi ca không cần cô lập hoặc khôi phục riêng.
+- Manager hoặc Admin được duyệt mục bắt buộc là **Không áp dụng** kèm lý do. Mục được miễn có audit riêng. Chuyển sang `RECOVERED` yêu cầu chủ dịch vụ khác Analyst được phân công xác nhận đã kiểm tra khôi phục và đội xử lý ghi kết quả.
 - **Hành động hệ thống:** Ghi nhận mốc thời gian hoàn tất kỹ thuật `resolvedAt = now()`.
 
 ### B. Thẩm định & Đóng Sự cố (`CLOSED`)
 - **Phân quyền độc quyền:** Chỉ tài khoản có vai trò `MANAGER` hoặc `ADMIN` mới có quyền đóng sự cố.
-- **Ràng buộc bắt buộc:**
-  1. Phải nhập nội dung ghi chú kết luận kiểm toán.
-  2. Bắt buộc lựa chọn loại kết luận (**Resolution Type**):
-     - `TRUE_POSITIVE`: Sự cố an ninh mạng có thật và chính xác.
-     - `FALSE_POSITIVE`: Cảnh báo giả mạo / Báo động nhầm từ hệ thống giám sát.
-     - `BENIGN`: Hành vi bất thường nhưng là hoạt động hợp lệ của người dùng/hệ thống.
-     - `NOT_APPLICABLE`: Không thuộc phạm vi xử lý của SOC.
+- **Ràng buộc:** Chọn loại kết luận, nhập lý do duyệt, đánh giá tác động và nguyên nhân gốc hoặc lý do miễn RCA. Với ca thật mức cao, người duyệt khác người trình duyệt. Cần xác nhận khôi phục hoặc nêu lý do không cần khôi phục và tạo nhiệm vụ hậu kiểm có người phụ trách, hạn và trạng thái. Hậu kiểm có thể hoàn tất hoặc bàn giao sau khi hồ sơ đóng.
+  - `TRUE_POSITIVE`: Sự cố an ninh mạng có thật và chính xác.
+  - `FALSE_POSITIVE`: Cảnh báo giả mạo / Báo động nhầm từ hệ thống giám sát.
+  - `BENIGN`: Hành vi bất thường nhưng là hoạt động hợp lệ của người dùng/hệ thống.
+  - `NOT_APPLICABLE`: Không thuộc phạm vi xử lý của SOC.
+  - `DUPLICATE`: Đã được theo dõi trong hồ sơ gốc liên kết.
+- Hồ sơ chưa điều tra có thể đóng theo kết luận sàng lọc. Sự cố thật phải qua `RESOLVED`. Sàng lọc đóng sớm không tạo mốc hoàn tất kỹ thuật.
 - **Hành động hệ thống:** Ghi nhận `closedAt = now()`, cập nhật `resolution_type`.
+- Hồ sơ `RESOLVED` và `CLOSED` chỉ đọc đối với nghiệp vụ điều tra. Trả điều tra hoặc mở lại để sửa hồ sơ. Hệ thống vẫn hỗ trợ bảo toàn chứng cứ, xác nhận leo thang với ca chưa đóng và thực hiện hậu kiểm. Helpdesk được đọc tệp thường trong hàng tiếp nhận của mình. Reporter đọc tệp thường do mình gửi.
 
 ### C. Mở lại Sự cố (`REOPENED`)
-- Khi sự cố đã đóng nhưng xuất hiện dấu hiệu tấn công trở lại từ cùng nguồn đe dọa.
-- Hệ thống xóa các mốc `closedAt`, `resolvedAt`, `resolutionType` để đưa quy trình về trạng thái điều tra tiếp diễn.
+- Manager hoặc Admin mở lại khi có dấu hiệu tái diễn hoặc cần điều tra bổ sung và phải ghi lý do.
+- Hệ thống lưu lượt trước vào `incident_cycles`, tạo số lượt và hạn xử lý mới. Hạn tiếp nhận đầu tiên được giữ lại. Các bước bắt buộc được làm lại và có nhật ký đặt lại checklist.
+- Nếu kết luận trước không phải sự cố thật, cần phân loại lại. Người xử lý đủ điều kiện được giữ. Ca mất người xử lý cần phân công lại trước khi điều tra.
 
 ---
 
 ## 4.6. Nghiệp vụ Tự động Giám sát SLA & Leo thang Cảnh báo (Automated SLA Escalation)
+
+Khi ca được xác nhận `CRITICAL` hoặc nâng lên `CRITICAL` trong lúc điều tra, hệ thống tạo yêu cầu xác nhận leo thang và thông báo ngay sau khi lưu. Người nhận gồm trực theo cấu hình, Analyst và chủ dịch vụ nếu có. Manager là phương án dự phòng khi chưa cấu hình trực phù hợp. Nếu sau 15 phút chưa có xác nhận, lần quét kế tiếp gửi nhắc email cho nhóm xử lý và Manager. Chuyển mức độ trong quá trình xử lý giữ nguyên trạng thái và không gia hạn SLA. Chỉ Manager/Admin được hạ mức độ.
 
 Hệ thống triển khai một tác vụ nền tự động (`SlaMonitorJob`) chạy định kỳ **15 phút/lần** (900.000 ms).
 
@@ -570,7 +584,9 @@ flowchart TD
 
 ---
 
-## 4.7. Nghiệp vụ Kiểm toán Bất biến & Chống Giả mạo Dữ liệu (Tamper-evident Forensic Audit Trail)
+## 4.7. Nghiệp vụ Kiểm tra Tính toàn vẹn Nhật ký
+
+Đội điều tra đăng ký tệp cần bảo toàn với nguồn và thời điểm thu thập. Hệ thống ghi audit, lưu SHA-256 và đối chiếu khi tải. Tệp chứng cứ chỉ đội điều tra được xem và không thể gỡ qua ứng dụng. Chính sách lưu giữ và kho lưu trữ bất biến là phần triển khai hạ tầng.
 
 Mọi thao tác thay đổi trạng thái, bình luận hoặc phân công đều tạo ra một bản ghi trong `IncidentLog` theo cơ chế chuỗi băm:
 
@@ -580,7 +596,7 @@ Mọi thao tác thay đổi trạng thái, bình luận hoặc phân công đề
    $$\text{Payload} = \text{previousHash} \mathbin{\Vert} \text{incidentId} \mathbin{\Vert} \text{actorId} \mathbin{\Vert} \text{actionType} \mathbin{\Vert} \text{oldValue} \mathbin{\Vert} \text{newValue} \mathbin{\Vert} \text{note} \mathbin{\Vert} \text{createdAt}$$
 3. Tính toán mã băm bản ghi:
    $$\text{recordHash} = \text{HexEncode}\Big(\text{SHA-256}(\text{Payload})\Big)$$
-4. Lưu bản ghi xuống cơ sở dữ liệu. Nhờ cơ chế này, nếu bất kỳ ai can thiệp trực tiếp vào DB để sửa đổi `oldValue`, `newValue`, `note` hoặc hoán đổi người thao tác, chuỗi giá trị băm sẽ bị gãy và phát hiện gian lận tức thì trong quá trình giám định pháp y số (Forensic Audit).
+4. Lưu bản ghi xuống cơ sở dữ liệu. API kiểm tra toàn vẹn tính lại chuỗi băm và báo vị trí không khớp nếu nội dung hoặc thứ tự bản ghi bị thay đổi. Cơ chế này không ngăn một quản trị viên cơ sở dữ liệu có toàn quyền xóa hoặc tính lại toàn bộ chuỗi; muốn chống lại tình huống đó cần thêm chữ ký số hoặc lưu bản neo băm ở hệ thống độc lập.
 
 ### Mã hóa Dữ liệu Nhạy cảm Lưu trữ (Data-at-Rest Encryption):
 - Cột `description` trong bảng `incidents` được cấu hình `@Convert(converter = EncryptedStringConverter.class)`.
@@ -590,17 +606,19 @@ Mọi thao tác thay đổi trạng thái, bình luận hoặc phân công đề
 
 ## 4.8. Nghiệp vụ Đo lường Hiệu năng SOC, Thống kê & Xuất Báo cáo
 
-### A. Dashboard Điều hành Thời gian thực (Real-time Metrics)
-Hệ thống cung cấp các chỉ số đo lường hiệu năng quan trọng:
-- **SLA Compliance Rate (%):** Tỷ lệ phần trăm số lượng sự cố được giải quyết đúng hạn cam kết so với tổng số sự cố đã đóng.
-- **Thời gian Xử lý Trung bình (MTTR):** Tính trung bình số giờ từ lúc tạo đến lúc đóng theo từng mức độ `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`.
-- **Resolution Breakdown:** Tỷ lệ phân bổ giữa sự cố thực (`TRUE_POSITIVE`) và báo động giả (`FALSE_POSITIVE`), giúp tối ưu bộ quy tắc cảnh báo của hệ thống SIEM.
+### A. Dashboard thống kê
+Hệ thống cung cấp các chỉ số phục vụ theo dõi vận hành:
+- **SLA Compliance Rate (%):** Tỷ lệ lượt có hạn xử lý và hoàn tất kỹ thuật đúng hạn trong kỳ, kể cả lượt đã được lưu khi mở lại. Hồ sơ đã kết luận ngoài phạm vi xử lý kỹ thuật được loại khỏi mẫu này.
+- **Thời gian xử lý trung bình (MTTR):** Tính từ đầu lượt đến `resolvedAt`, chọn mẫu theo ngày hoàn tất kỹ thuật. Hàng chờ duyệt đã có mốc kỹ thuật nên có thể được tính.
+- **Theo dõi SLA:** Hồ sơ được khai báo trong kỳ được phân biệt đang chờ trong hạn, đã hoàn tất đúng hạn và trễ hạn. MTTA đo từ lúc tạo đến tiếp nhận lần đầu.
+- **Ca tồn tại thời điểm hiện tại:** Đếm toàn bộ ca chưa đóng, ca đang quá hạn và ca cần bàn giao, kể cả hồ sơ tạo trước kỳ đang lọc. MTTA sử dụng các hồ sơ khai báo trong kỳ có mốc tiếp nhận. MTTR và tỷ lệ hoàn tất đúng SLA sử dụng lượt hoàn tất trong kỳ. Giao diện hiển thị cỡ mẫu hoặc trạng thái chưa có mẫu.
+- **Resolution Breakdown:** Phân bổ kết luận xử lý như `TRUE_POSITIVE`, `FALSE_POSITIVE`, `BENIGN` và `NOT_APPLICABLE`, phục vụ đánh giá chất lượng đầu vào sự cố.
 - **Phân bố sự cố theo thời gian:** Biểu đồ xu hướng số lượng sự cố theo ngày trong phạm vi Tuần, Tháng hoặc Năm.
 
 ### B. Nghiệp vụ Xuất Báo cáo (Report Exporting)
 Hỗ trợ quản lý xuất dữ liệu sự cố phục vụ báo cáo ban lãnh đạo:
-- **Xuất tệp Microsoft Excel (`.xlsx`):** Chứa bảng biểu chi tiết đầy đủ thông tin: Mã sự cố, Tiêu đề, Mức độ, Trạng thái, Người báo cáo, Người xử lý, Ngày phát hiện, Ngày tạo, Ngày giải quyết và Kết luận.
-- **Xuất tệp Adobe PDF (`.pdf`):** Định dạng văn bản trang trọng, tự động căn chỉnh bảng biểu hỗ trợ in ấn và lưu trữ văn bản pháp lý.
+- **Xuất tệp Microsoft Excel (`.xlsx`):** Chứa mã sự cố, tiêu đề, mức độ, trạng thái, người báo cáo, người xử lý, ngày tạo và ngày đóng.
+- **Xuất tệp PDF (`.pdf`):** Trình bày danh sách sự cố theo bảng ngang và nhúng font Unicode để hiển thị tiếng Việt.
 
 ---
 
@@ -616,10 +634,11 @@ Ký hiệu:
 | Chức năng / Hành vi Nghiệp vụ | ADMIN | MANAGER | HELPDESK | ANALYST | REPORTER |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Khai báo sự cố mới (`POST /api/incidents`)** | C | C | C | C | C |
-| **Xem danh sách sự cố tổng thể** | R (Tất cả) | R (Tất cả) | R (Tất cả) | R (`own` gán) | R (`own` tạo) |
-| **Xem chi tiết sự cố & Nhật ký Log** | R (Tất cả) | R (Tất cả) | R (Tất cả) | R (`own` gán) | R (`own` tạo) |
+| **Xem danh sách sự cố** | R (Tất cả) | R (Tất cả) | R (Hàng tiếp nhận cùng phòng ban) | R (Được giao hoặc tự báo cáo) | R (Tự báo cáo) |
+| **Xem hồ sơ kỹ thuật và nhật ký nội bộ** | R | R | ❌ | R (Được giao) | ❌ |
+| **Xem khai báo ban đầu và tiến độ** | R | R | R (Hàng tiếp nhận) | R (Được giao hoặc tự báo cáo) | R (Tự báo cáo) |
 | **Cập nhật tiêu đề / mô tả sự cố** | U | U | ❌ | U (`own` gán) | ❌ |
-| **Tiếp nhận chuyển sang `TRIAGE`** | U | U | U | ❌ | ❌ |
+| **Tiếp nhận và xác nhận phân loại** | U | U | U | ❌ | ❌ |
 | **Phân công chuyên viên (`Assign`)** | U | U | U (Khi New/Triage) | ❌ | ❌ |
 | **Chuyển trạng thái xử lý (`INVESTIGATING`, `CONTAINED`, `RESOLVED`)** | U | U | ❌ | U (`own` gán) | ❌ |
 | **Đóng sự cố (`CLOSED`) & Đánh giá kết luận** | U | U | ❌ | ❌ | ❌ |
@@ -628,7 +647,7 @@ Ký hiệu:
 | **Gỡ bỏ IoC (`Soft-remove`)** | D | D | ❌ | D (`own` gán) | ❌ |
 | **Cập nhật Checklist / Playbook Tasks** | U | U | ❌ | U (`own` gán) | ❌ |
 | **Bình luận kỹ thuật (`Add Comment`)** | C | C | ❌ | C (`own` gán) | ❌ |
-| **Tải lên & Tải về File đính kèm** | C, R | C, R | R | C, R (`own` gán)| C, R (`own` tạo)|
+| **Tải lên & Tải về tệp hồ sơ đang xử lý** | C, R | C, R | R | C, R (được giao hoặc tự báo cáo) | C, R (tự báo cáo) |
 | **Xem Dashboard & Thống kê SLA** | R | R | ❌ | ❌ | ❌ |
 | **Xuất báo cáo Excel / PDF** | R | R | ❌ | ❌ | ❌ |
 | **Quản trị người dùng & Phân vai trò** | C, R, U, D | ❌ | ❌ | ❌ | ❌ |
@@ -642,23 +661,28 @@ Ký hiệu:
 | :--- | :--- | :--- |
 | **BR-01** | **Sinh mã sự cố tự động** | Mã sự cố được sinh tự động theo định dạng `INC-YYYY-XXXXXX` sử dụng sequence cơ sở dữ liệu. Không cho phép người dùng tự nhập hoặc sửa mã này. |
 | **BR-02** | **Tính toán hạn cam kết SLA** | Khi sự cố được tạo, hạn giải quyết `resolveDueAt` được tính bằng thời điểm tạo cộng số giờ SLA tương ứng với mức độ nghiêm trọng: Critical (4h), High (24h), Medium (48h), Low (72h). Hạn tiếp nhận `ackDueAt` bằng $\max(1, \text{resolveHours} / 4)$. |
-| **BR-03** | **Tự động áp dụng Playbook** | Mỗi sự cố khi tạo sẽ được hệ thống quét tên danh mục để tự động sinh ra danh sách nhiệm vụ phản ứng mẫu (Checklist SOP) phù hợp. |
+| **BR-03** | **Tự động áp dụng Playbook** | Xác nhận phân loại gắn checklist bắt buộc theo danh mục. |
 | **BR-04** | **Ủy quyền chuyển tiếp trạng thái** | Chỉ `MANAGER`/`ADMIN` mới được phép đóng sự cố (`CLOSED`), mở lại (`REOPENED`) hoặc duyệt kết luận. `HELPDESK` chỉ được chuyển từ `NEW` sang `TRIAGE`. `ANALYST` chỉ được chuyển trạng thái của sự cố được phân công cho mình. |
-| **BR-05** | **Bắt buộc giải trình trạng thái** | Mọi thao tác chuyển trạng thái liên quan đến `RESOLVED`, `CLOSED` hoặc `REOPENED` bắt buộc phải kèm theo nội dung ghi chú (note không được để trống). |
-| **BR-06** | **Thẩm định kết luận đóng sự cố** | Khi chuyển sự cố sang `CLOSED`, người dùng bắt buộc phải chọn một trong các giá trị `resolutionType`: `TRUE_POSITIVE`, `FALSE_POSITIVE`, `BENIGN`, `NOT_APPLICABLE`. |
+| **BR-05** | **Ghi chú khi chuyển trạng thái** | Tối đa 2.000 ký tự. Bắt buộc khi trình duyệt, đóng, mở lại, trả về điều tra hoặc trả về phân loại. |
+| **BR-06** | **Thẩm định kết luận đóng sự cố** | Bắt buộc kết luận, tác động, nguyên nhân hoặc lý do miễn RCA. Ca thật mức cao hoặc nghiêm trọng cần ghi hậu kiểm. |
 | **BR-07** | **Điều kiện người được phân công** | Tài khoản nhận phân công xử lý sự cố bắt buộc phải có vai trò `ROLE_ANALYST` và cờ trạng thái `enabled = true`. |
 | **BR-08** | **Quyền hạn phân công của Helpdesk** | Helpdesk chỉ có thể thực hiện phân công khi sự cố đang ở trạng thái `NEW` hoặc `TRIAGE`. Khi sự cố đã bước vào điều tra (`INVESTIGATING` trở đi), quyền tái phân công thuộc về Manager hoặc Admin. |
-| **BR-09** | **Tính toàn vẹn nhật ký chuỗi băm** | Mọi hành động làm thay đổi dữ liệu sự cố đều phải ghi nhận vào `IncidentLog` kèm mã băm SHA-256 xâu chuỗi với bản ghi trước. Bảng nhật ký này là Append-only, cấm cập nhật hoặc xóa dưới mọi hình thức. |
+| **BR-09** | **Tính toàn vẹn nhật ký chuỗi băm** | Các hành động nghiệp vụ làm thay đổi sự cố phải ghi nhận vào `IncidentLog` kèm mã băm SHA-256 liên kết với bản ghi trước. Ứng dụng không cung cấp chức năng cập nhật hoặc xóa nhật ký. |
 | **BR-10** | **Bảo toàn lịch sử IoC** | Không xóa vật lý IoC khỏi cơ sở dữ liệu. Khi gỡ bỏ, chỉ chuyển trạng thái sang `REMOVED` và lưu danh tính người gỡ cùng thời điểm gỡ. |
 | **BR-11** | **Mã hóa dữ liệu nhạy cảm** | Trường thông tin mô tả chi tiết sự cố (`description`) bắt buộc phải được mã hóa chuẩn AES-GCM 256-bit trước khi lưu xuống đĩa dữ liệu. |
-| **BR-12** | **Chính sách khóa tài khoản Brute-force** | Khi một tài khoản hoặc IP đăng nhập sai liên tiếp 5 lần, tài khoản bị tạm khóa 15 phút. Lỗi trả về luôn đồng nhất để chống liệt kê tài khoản. |
+| **BR-12** | **Giới hạn đăng nhập sai** | Tài khoản bị khóa 15 phút sau 5 lần đăng nhập sai. Bộ đếm IP cục bộ chặn 15 phút sau 10 lần sai. Lỗi xác thực trả về cùng một thông báo để hạn chế liệt kê tài khoản. |
 | **BR-13** | **Chính sách mật khẩu an toàn** | Mật khẩu tài khoản phải có độ dài từ 12 đến 72 ký tự, bao gồm ít nhất một chữ hoa, một chữ thường, một chữ số và một ký tự đặc biệt. |
-| **BR-14** | **Nguyên tắc cảnh báo SLA đơn lẻ** | Mỗi sự cố chỉ được kích hoạt gửi email cảnh báo tối đa 1 lần cho mỗi loại vi phạm (`ACK_WARNING`, `ACK_BREACHED`, `RESOLVE_WARNING`, `RESOLVE_BREACHED`) nhằm tránh thư rác. |
+| **BR-14** | **Chống gửi lặp cảnh báo SLA** | Mỗi tổ hợp sự cố, lượt xử lý, loại cảnh báo và người nhận được ghi nhận một lần sau khi gửi thành công. Cảnh báo tiếp nhận chỉ áp dụng cho lượt đầu. |
 | **BR-15** | **Khóa tiến trình quét SLA phân tán** | Tác vụ quét SLA ngầm định kỳ phải thu được Scheduler Lock cấp cơ sở dữ liệu trước khi thực thi để tránh xung đột dữ liệu giữa nhiều phiên bản máy chủ. |
 | **BR-16** | **Tính điểm rủi ro động** | Điểm rủi ro của sự cố được tính động từ 0 đến 100 điểm, tự động tăng khi có nhiều IoC hoạt động, liên quan đến hệ thống máy chủ cốt lõi hoặc khi vi phạm thời gian SLA. |
-| **BR-17** | **Đảm bảo phiên làm việc an toàn** | Refresh Token phải được truyền qua HTTP Cookie với thuộc tính `HttpOnly`, `SameSite=Strict`. Khi phát hiện token bị tái sử dụng bất thường, hệ thống thu hồi toàn bộ phiên làm việc của người dùng. |
-| **BR-18** | **Giới hạn phạm vi xem sự cố** | Chuyên viên phân tích (`ANALYST`) chỉ được xem các sự cố được phân công xử lý; Người báo cáo (`REPORTER`) chỉ được xem các sự cố do chính mình tạo ra. Chỉ Quản lý, Admin và Helpdesk mới có quyền xem toàn bộ. |
+| **BR-17** | **Bảo vệ refresh token** | Refresh token được truyền qua cookie `HttpOnly`, cấu hình `SameSite=Strict` mặc định và được xoay vòng sau mỗi lần làm mới thành công. Mỗi người dùng chỉ có một bản ghi refresh token đang hoạt động. |
+| **BR-18** | **Giới hạn phạm vi xem sự cố** | Analyst được giao và cấp quản lý xem hồ sơ kỹ thuật. Reporter xem bản khai báo gốc và tiến độ. Helpdesk xem hàng tiếp nhận theo phòng ban. Chủ dịch vụ và người trực chỉ nhận quyền phối hợp theo ca. Tương quan IoC được lọc theo quyền xem kỹ thuật. |
+| **BR-19** | **Điều kiện bắt đầu và kết thúc xử lý** | Điều tra yêu cầu đã xác nhận phân loại và có Analyst đang hoạt động. Trình duyệt yêu cầu hoàn thành checklist bắt buộc. |
+| **BR-20** | **Bảo vệ hồ sơ đã trình duyệt** | Không sửa hồ sơ chờ duyệt hoặc đã đóng. Manager/Admin phải đưa về điều tra hoặc mở lại. |
+| **BR-21** | **Bàn giao sự cố mở** | Vô hiệu hóa theo kế hoạch và gỡ vai trò Analyst cần bàn giao trước. Khóa khẩn cấp thu hồi token trước và đưa ca mở vào hàng phân công lại. |
+| **BR-23** | **Bảo toàn tệp chứng cứ** | Lưu nguồn, thời điểm thu thập và mã băm. Chặn gỡ tệp chứng cứ và đối chiếu mã băm khi tải. |
+| **BR-24** | **Leo thang ca nghiêm trọng** | Xác nhận hoặc nâng mức `CRITICAL` tạo thông báo ngay. Người nhận có thể xác nhận. Ca thật đã leo thang cần xác nhận trước khi đóng. |
+| **BR-25** | **Kiểm tra khôi phục và hậu kiểm** | Chủ dịch vụ xác nhận khôi phục. Với ca thật mức cao, người trình duyệt và người đóng khác nhau. Nhiệm vụ hậu kiểm có người phụ trách, hạn và kết quả riêng. |
+| **BR-22** | **Giữ lịch sử xử lý** | Lưu lượt đã đóng trước khi mở lại. Tính hạn, ghi nhật ký và chống gửi lặp theo lượt mới. |
 
 ---
-
-*Tài liệu được biên soạn và chuẩn hóa toàn diện, phục vụ báo cáo học phần Phân tích Thiết kế Hệ thống Thông tin (PTIT).*

@@ -10,6 +10,7 @@ import com.attt.incident.repository.IncidentAttachmentRepository;
 import com.attt.incident.repository.IncidentRepository;
 import com.attt.incident.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -18,11 +19,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -34,12 +38,15 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AttachmentService {
 
     private final IncidentRepository incidentRepository;
     private final IncidentAttachmentRepository attachmentRepository;
     private final IncidentAuditService auditService;
     private final UserRepository userRepository;
+    private final WebSocketNotificationService wsNotificationService;
+    private final IncidentEscalationService escalationService;
 
     // Định nghĩa thư mục lưu trữ, có thể lấy từ application.properties
     @Value("${app.upload.dir:uploads}")
@@ -68,15 +75,15 @@ public class AttachmentService {
         }
         validateFileSignature(file);
 
-        Incident incident = incidentRepository.findById(incidentId)
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sự cố với id: " + incidentId));
 
         // Kiểm tra quyền upload (chỉ người liên quan hoặc ADMIN/MANAGER)
-        if (!hasFullAccess(incident, auth)) {
+        User uploader = getCurrentUser(auth);
+        if (!canWriteAttachment(incident, auth, uploader)) {
             throw new AccessDeniedException("Bạn không có quyền đính kèm file cho sự cố này");
         }
-
-        User uploader = getCurrentUser(auth);
+        IncidentService.requireOpenIncident(incident);
 
         try {
             // Tạo thư mục nếu chưa tồn tại
@@ -119,8 +126,9 @@ public class AttachmentService {
 
             // Ghi log
             auditService.append(incident, uploader, "ATTACHMENT_ADDED", null, originalFilename, "Đính kèm file: " + originalFilename);
+            notifyAttachmentChangeAfterCommit(incident);
 
-            return AttachmentResponse.fromEntity(attachment);
+            return AttachmentResponse.fromEntity(attachment, true);
         } catch (IOException ex) {
             throw new RuntimeException("Lỗi khi lưu file: " + ex.getMessage(), ex);
         }
@@ -134,7 +142,7 @@ public class AttachmentService {
         Incident incident = attachment.getIncident();
 
         // Kiểm tra quyền tải file
-        if (!hasFullAccess(incident, auth)) {
+        if (!canReadAttachment(attachment, auth, getCurrentUser(auth))) {
             throw new AccessDeniedException("Bạn không có quyền tải file đính kèm của sự cố này");
         }
 
@@ -147,11 +155,14 @@ public class AttachmentService {
             Resource resource = new UrlResource(filePath.toUri());
 
             if (resource.exists() && resource.isReadable()) {
+                if (attachment.getSha256() != null && !attachment.getSha256().equals(sha256(resource))) {
+                    throw new BadRequestException("Chứng cứ không khớp mã băm đã lưu");
+                }
                 return resource;
             } else {
                 throw new ResourceNotFoundException("Không thể đọc được file đính kèm");
             }
-        } catch (ResourceNotFoundException ex) {
+        } catch (ResourceNotFoundException | BadRequestException ex) {
             throw ex;
         } catch (Exception ex) {
             throw new RuntimeException("Lỗi khi tải file đính kèm: " + ex.getMessage(), ex);
@@ -169,25 +180,114 @@ public class AttachmentService {
         Incident incident = incidentRepository.findById(incidentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sự cố với id: " + incidentId));
         
-        if (!hasFullAccess(incident, auth)) {
+        User current = getCurrentUser(auth);
+        if (!IncidentAccess.canView(incident, auth, current) && !escalationService.canViewEscalation(incident, current)) {
             throw new AccessDeniedException("Bạn không có quyền xem file đính kèm của sự cố này");
         }
         
         return attachmentRepository.findByIncidentId(incidentId).stream()
-                .map(AttachmentResponse::fromEntity)
+                .filter(attachment -> canReadAttachment(attachment, auth, current))
+                .map(attachment -> AttachmentResponse.fromEntity(attachment, canRemove(attachment, auth, current)))
                 .collect(Collectors.toList());
     }
 
-    private boolean hasFullAccess(Incident incident, Authentication auth) {
-        User current = getCurrentUser(auth);
-        boolean isOwnerOrAssignee = (incident.getReportedBy() != null && incident.getReportedBy().getId().equals(current.getId()))
-                || (incident.getAssignedTo() != null && incident.getAssignedTo().getId().equals(current.getId()));
+    @Transactional
+    public void removeAttachment(Long incidentId, Long attachmentId, Authentication auth) {
+        // Serialize attachment removals with other changes to the incident audit trail.
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sự cố với id: " + incidentId));
+        User actor = getCurrentUser(auth);
+        if (!canWriteAttachment(incident, auth, actor)) {
+            throw new AccessDeniedException("Bạn không có quyền gỡ tệp đính kèm của sự cố này");
+        }
+        IncidentService.requireOpenIncident(incident);
 
-        boolean isPrivileged = auth.getAuthorities().stream()
+        IncidentAttachment attachment = attachmentRepository.findByIdAndIncidentId(attachmentId, incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tệp đính kèm của sự cố này"));
+        if (attachment.getSha256() != null) {
+            throw new BadRequestException("Tệp đã được bảo toàn làm chứng cứ");
+        }
+        if (!canRemove(attachment, auth, actor)) {
+            throw new AccessDeniedException("Bạn không có quyền gỡ tệp đính kèm này");
+        }
+
+        String storagePath = attachment.getStoragePath();
+        String fileName = attachment.getFileName();
+        attachmentRepository.delete(attachment);
+        auditService.append(incident, actor, "ATTACHMENT_REMOVED", fileName, null,
+                "Gỡ tệp đính kèm #" + attachmentId + ": " + fileName);
+        runAfterCommit(() -> removeStoredFile(attachmentId, storagePath));
+        notifyAttachmentChangeAfterCommit(incident);
+    }
+
+    @Transactional
+    public AttachmentResponse preserveEvidence(Long incidentId, Long attachmentId,
+            com.attt.incident.dto.EvidenceRequest request, Authentication auth) {
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sự cố"));
+        User actor = getCurrentUser(auth);
+        if (!IncidentAccess.technical(incident, auth, actor)) {
+            throw new AccessDeniedException("Chỉ đội xử lý được đăng ký chứng cứ");
+        }
+        IncidentAttachment attachment = attachmentRepository.findByIdAndIncidentId(attachmentId, incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tệp"));
+        if (attachment.getSha256() != null) throw new BadRequestException("Tệp đã được đăng ký làm chứng cứ");
+        try {
+            attachment.setSha256(sha256(downloadFile(attachmentId, auth)));
+        } catch (IOException ex) {
+            throw new IllegalStateException("Không thể kiểm tra toàn vẹn tệp", ex);
+        }
+        attachment.setEvidenceSource(request.source().strip());
+        attachment.setCollectedAt(com.attt.incident.util.IncidentTime.local(request.collectedAt()));
+        auditService.append(incident, actor, "EVIDENCE_PRESERVED", String.valueOf(attachmentId), attachment.getSha256(),
+                "Nguồn: " + attachment.getEvidenceSource() + "\nThu thập lúc: " + request.collectedAt());
+        notifyAttachmentChangeAfterCommit(incident);
+        return AttachmentResponse.fromEntity(attachment, false);
+    }
+
+    private String sha256(Resource resource) throws IOException {
+        try (var bytes = new java.security.DigestInputStream(resource.getInputStream(),
+                java.security.MessageDigest.getInstance("SHA-256"))) {
+            bytes.transferTo(java.io.OutputStream.nullOutputStream());
+            return java.util.HexFormat.of().formatHex(bytes.getMessageDigest().digest());
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 không khả dụng", ex);
+        }
+    }
+
+    private boolean canRemove(IncidentAttachment attachment, Authentication auth, User current) {
+        Incident incident = attachment.getIncident();
+        return incident.getStatus() != com.attt.incident.entity.IncidentStatus.CLOSED
+                && incident.getStatus() != com.attt.incident.entity.IncidentStatus.RESOLVED
+                && canWriteAttachment(incident, auth, current)
+                && attachment.getSha256() == null
+                && (hasManagementRole(auth) || (attachment.getUploadedBy() != null
+                    && current.getId().equals(attachment.getUploadedBy().getId())));
+    }
+
+    private boolean canWriteAttachment(Incident incident, Authentication auth, User current) {
+        boolean reporter = incident.getReportedBy() != null && incident.getReportedBy().getId().equals(current.getId());
+        boolean assignee = incident.getAssignedTo() != null && incident.getAssignedTo().getId().equals(current.getId());
+        return hasManagementRole(auth) || (hasRole(auth, "ANALYST") && (reporter || assignee))
+                || (hasRole(auth, "REPORTER") && reporter);
+    }
+
+    private boolean canReadAttachment(IncidentAttachment attachment, Authentication auth, User current) {
+        Incident incident = attachment.getIncident();
+        if (IncidentAccess.technical(incident, auth, current)) return true;
+        return attachment.getSha256() == null && (IncidentAccess.intake(incident, auth, current)
+                || (IncidentAccess.isUser(incident.getReportedBy(), current)
+                    && IncidentAccess.isUser(attachment.getUploadedBy(), current)));
+    }
+
+    private boolean hasRole(Authentication auth, String role) {
+        return auth.getAuthorities().stream().anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
+    }
+
+    private boolean hasManagementRole(Authentication auth) {
+        return auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(a -> a.equals("ROLE_ADMIN") || a.equals("ROLE_MANAGER") || a.equals("ROLE_HELPDESK"));
-
-        return isOwnerOrAssignee || isPrivileged;
+                .anyMatch(a -> a.equals("ROLE_ADMIN") || a.equals("ROLE_MANAGER"));
     }
 
     private User getCurrentUser(Authentication auth) {
@@ -236,6 +336,51 @@ public class AttachmentService {
                                 // Best-effort cleanup; operational monitoring should catch leftovers.
                             }
                         }
+                    }
+                });
+    }
+
+    private void removeStoredFile(Long attachmentId, String storagePath) {
+        try {
+            Path filePath = Path.of(storagePath).toAbsolutePath().normalize();
+            if (!getUploadRoot().equals(filePath.getParent())) {
+                log.warn("Bỏ qua dọn tệp #{} vì vị trí nằm ngoài thư mục đính kèm", attachmentId);
+                return;
+            }
+            if (Files.exists(filePath, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isRegularFile(filePath, LinkOption.NOFOLLOW_LINKS)) {
+                log.warn("Bỏ qua dọn tệp #{} vì vị trí không phải tệp thường", attachmentId);
+                return;
+            }
+            Files.deleteIfExists(filePath);
+        } catch (IOException | RuntimeException ex) {
+            log.warn("Không thể dọn tệp đính kèm #{} sau khi gỡ", attachmentId, ex);
+        }
+    }
+
+    private void notifyAttachmentChangeAfterCommit(Incident incident) {
+        String code = incident.getIncidentCode();
+        String reporter = incident.getReportedBy() != null ? incident.getReportedBy().getUsername() : null;
+        String assignee = incident.getAssignedTo() != null ? incident.getAssignedTo().getUsername() : null;
+        runAfterCommit(() -> {
+            try {
+                wsNotificationService.notifyIncidentUpdate(code, reporter, assignee);
+            } catch (RuntimeException ex) {
+                log.warn("Không thể đồng bộ file đính kèm của sự cố {}", code, ex);
+            }
+        });
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        action.run();
                     }
                 });
     }

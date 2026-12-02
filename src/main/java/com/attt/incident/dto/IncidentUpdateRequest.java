@@ -6,6 +6,10 @@ import lombok.Data;
 
 @Data
 public class IncidentUpdateRequest {
+
+    @jakarta.validation.constraints.NotNull(message = "Thiếu phiên bản sự cố để kiểm tra thay đổi đồng thời")
+    private Long expectedVersion;
+
     @NotBlank(message = "Tiêu đề không được để trống")
     @Size(max = 255, message = "Tiêu đề không được vượt quá 255 ký tự")
     private String title;

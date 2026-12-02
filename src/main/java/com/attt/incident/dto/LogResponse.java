@@ -3,7 +3,7 @@ package com.attt.incident.dto;
 import lombok.Builder;
 import lombok.Data;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 @Data
 @Builder
@@ -12,7 +12,10 @@ public class LogResponse {
     private String actionType;
     private String oldValue;
     private String newValue;
+    private String oldValueFullName;
+    private String newValueFullName;
     private String note;
     private String actor;
-    private LocalDateTime timestamp;
+    private String actorFullName;
+    private OffsetDateTime timestamp;
 }

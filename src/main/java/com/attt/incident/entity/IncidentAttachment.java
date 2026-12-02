@@ -46,8 +46,17 @@ public class IncidentAttachment {
     @Column(name = "uploaded_at", nullable = false, updatable = false)
     private LocalDateTime uploadedAt;
 
+    @Column(length = 64)
+    private String sha256;
+
+    @Column(name = "evidence_source", length = 500)
+    private String evidenceSource;
+
+    @Column(name = "collected_at")
+    private LocalDateTime collectedAt;
+
     @PrePersist
     protected void onCreate() {
-        this.uploadedAt = LocalDateTime.now();
+        this.uploadedAt = com.attt.incident.util.IncidentTime.now();
     }
 }

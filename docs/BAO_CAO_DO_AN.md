@@ -6,7 +6,7 @@
 # BÁO CÁO ĐỒ ÁN MÔN HỌC
 
 **MÔN HỌC:** Phân tích và Thiết kế Hệ thống Thông tin<br>
-**ĐỀ TÀI:** Hệ thống Quản lý Sự cố An Toàn Thông Tin chuẩn SOC (Security Operations Center)
+**ĐỀ TÀI:** Hệ thống Quản lý Sự cố An Toàn Thông Tin
 
 **Giảng viên hướng dẫn:** Nguyễn Thị Bích Nguyên<br>
 **Nhóm thực hiện:** Nhóm 14<br>
@@ -17,8 +17,8 @@
 | STT | Họ và tên | MSSV | Lớp SV | Vai trò |
 |:---:|---|:---:|:---:|:---:|
 | 1 | Võ Nguyễn Nhật Nam | N23DCAT045 | D23CQAT01-N | Trưởng nhóm |
-| 2 | Mai Tùng Dương | *(MSSV)* | D23CQAT01-N | Thành viên |
-| 3 | Trần An Thuận | *(MSSV)* | D23CQAT01-N | Thành viên |
+| 2 | Mai Tùng Dương | *[Cần bổ sung]* | D23CQAT01-N | Thành viên |
+| 3 | Trần An Thuận | *[Cần bổ sung]* | D23CQAT01-N | Thành viên |
 
 **TP.HCM, tháng 09/2026**
 
@@ -108,24 +108,24 @@
 
 ## I. Giới thiệu đề tài
 
-Trong bối cảnh các cuộc tấn công mạng ngày càng gia tăng về cả số lượng và mức độ tinh vi, việc quản lý sự cố an toàn thông tin (ATTT) một cách hệ thống, có quy trình là yêu cầu bắt buộc đối với mọi tổ chức. Các sự cố như Ransomware mã hóa dữ liệu, rò rỉ thông tin khách hàng, tấn công phishing nhắm vào nhân viên nội bộ đòi hỏi phải có một hệ thống tiếp nhận, phân loại, điều tra và khắc phục sự cố chuyên nghiệp.
+Quản lý sự cố ATTT cần một quy trình thống nhất để ghi nhận, phân loại, phân công, xử lý và lưu vết. Nếu thông tin được quản lý rời rạc qua email hoặc bảng tính, người phụ trách khó theo dõi thời hạn xử lý, lịch sử thay đổi và trách nhiệm của từng vai trò.
 
-Đề tài **"Hệ thống Quản lý Sự cố An Toàn Thông Tin chuẩn SOC"** xây dựng một nền tảng web toàn diện, mô phỏng quy trình vận hành của một Trung tâm Điều hành An ninh (Security Operations Center — SOC) thực tế, cho phép:
+Đề tài xây dựng một ứng dụng web mô phỏng một phần quy trình quản lý sự cố tại Trung tâm Điều hành An ninh (Security Operations Center — SOC), bao gồm:
 
 - **Tiếp nhận sự cố** từ nhân viên hoặc hệ thống giám sát tự động
 - **Phân loại và phân công** sự cố đến chuyên viên phân tích phù hợp
 - **Điều tra, thu thập chứng cứ** (IoC tracking, playbook tasks)
 - **Theo dõi SLA** (thời gian cam kết xử lý) với cảnh báo tự động qua email
 - **Đóng sự cố** với kết luận phân loại (True Positive / False Positive)
-- **Kiểm toán bất biến** — mọi thao tác được ghi log và bảo vệ bằng chuỗi hash
+- **Kiểm tra tính toàn vẹn nhật ký** — các bản ghi thao tác được liên kết bằng chuỗi băm
 
 ## II. Mục tiêu của đề tài
 
-1. Xây dựng hệ thống quản lý vòng đời sự cố ATTT theo tiêu chuẩn NIST SP 800-61 và SANS Incident Response Framework
+1. Xây dựng hệ thống quản lý vòng đời sự cố ATTT có tham khảo quy trình ứng phó sự cố của NIST và SANS
 2. Cung cấp Dashboard điều hành thời gian thực cho đội SOC
 3. Tự động tính toán và giám sát SLA theo mức độ nghiêm trọng
-4. Triển khai hệ thống kiểm toán bất biến (tamper-evident audit trail) chống sửa đổi dữ liệu
-5. Hỗ trợ phân quyền RBAC 5 cấp phù hợp mô hình SOC thực tế
+4. Triển khai nhật ký dạng tamper-evident để phát hiện thay đổi không nhất quán trong chuỗi bản ghi
+5. Hỗ trợ phân quyền RBAC cho 5 vai trò trong phạm vi bài toán
 6. Mã hóa dữ liệu nhạy cảm (AES-GCM 256-bit) trong cơ sở dữ liệu
 
 ## III. Phạm vi áp dụng
@@ -166,25 +166,27 @@ Trong bối cảnh các cuộc tấn công mạng ngày càng gia tăng về c�
 
 ## V. Cơ sở lý thuyết
 
-### 1. Quy trình ứng phó sự cố theo NIST SP 800-61
+### 1. Tài liệu tham khảo về quy trình ứng phó sự cố
 
-NIST SP 800-61 (Computer Security Incident Handling Guide) định nghĩa 4 giai đoạn ứng phó sự cố:
+Luồng nghiệp vụ của đồ án được xây dựng từ mô hình bốn giai đoạn trong NIST SP 800-61 Rev. 2:
 
 1. **Preparation** (Chuẩn bị): Xây dựng đội SOC, playbook, công cụ giám sát
 2. **Detection & Analysis** (Phát hiện & Phân tích): Tiếp nhận cảnh báo, xác nhận True/False Positive
 3. **Containment, Eradication & Recovery** (Ngăn chặn, Loại trừ & Khôi phục): Cô lập hệ thống bị ảnh hưởng, diệt mã độc, khôi phục dịch vụ
 4. **Post-Incident Activity** (Hoạt động sau sự cố): Viết báo cáo post-mortem, rút bài học kinh nghiệm
 
-Hệ thống ánh xạ 4 giai đoạn này thành 8 trạng thái: `NEW → TRIAGE → INVESTIGATING → CONTAINED → RECOVERED → RESOLVED → CLOSED` (+ `REOPENED`).
+Hệ thống ánh xạ các giai đoạn này thành 8 trạng thái: `NEW → TRIAGE → INVESTIGATING → CONTAINED → RECOVERED → RESOLVED → CLOSED` và `REOPENED`. Đây là mô hình nghiệp vụ do nhóm xây dựng cho phạm vi đồ án, không phải chứng nhận tuân thủ của NIST.
+
+NIST SP 800-61 Rev. 3 được công bố tháng 04/2025 và thay thế Rev. 2. Rev. 3 đặt hoạt động ứng phó sự cố trong sáu chức năng của Cybersecurity Framework 2.0. Vì vậy, báo cáo giữ Rev. 2 để giải thích nguồn gốc luồng trạng thái đã triển khai, đồng thời sử dụng Rev. 3 làm tài liệu tham khảo hiện hành.
 
 ### 2. SLA (Service Level Agreement) trong SOC
 
-SLA quy định thời gian tối đa mà đội SOC cam kết xử lý sự cố. Hệ thống áp dụng 2 chỉ số:
+Trong phạm vi đồ án, SLA quy định thời hạn mục tiêu cho hai mốc xử lý. MTTA và MTTR trên dashboard là giá trị trung bình đo từ dữ liệu thực tế, không phải bản thân thời hạn SLA:
 
-- **MTTA (Mean Time To Acknowledge):** Thời gian tối đa từ khi sự cố được tạo đến khi Helpdesk tiếp nhận
-- **MTTR (Mean Time To Resolve):** Thời gian tối đa từ khi tạo đến khi giải quyết xong
+- **Ack SLA:** Thời gian tối đa từ khi sự cố được tạo đến khi được tiếp nhận; MTTA là thời gian tiếp nhận trung bình đo được
+- **Resolve SLA:** Hạn xử lý kỹ thuật tính từ đầu lượt xử lý. Mở lại tạo lượt mới với hạn riêng. MTTR đo từ đầu lượt đến lúc hoàn tất kỹ thuật, chọn mẫu theo ngày hoàn tất trong kỳ.
 
-Công thức tính SLA trong hệ thống:
+Cấu hình SLA mặc định của đồ án:
 ```
 Resolve SLA = SLA_HOURS[severity]    // CRITICAL=4h, HIGH=24h, MEDIUM=48h, LOW=72h
 Ack SLA     = max(1, Resolve ÷ 4)   // CRITICAL=1h, HIGH=6h, MEDIUM=12h, LOW=18h
@@ -203,9 +205,9 @@ Hệ thống phân quyền theo mô hình SOC tiered:
 - **Manager:** Quản lý, phê duyệt, đóng sự cố
 - **Admin:** Quản trị toàn hệ thống
 
-### 5. Kiểm toán bất biến (Tamper-evident Audit Trail)
+### 5. Nhật ký kiểm toán có khả năng phát hiện sửa đổi
 
-Mỗi hành động trên sự cố đều tạo bản ghi log dạng append-only, kèm hash SHA-256 liên kết. Điều này đảm bảo nếu bất kỳ bản ghi nào bị sửa đổi, chuỗi hash sẽ bị phá vỡ → phát hiện giả mạo dữ liệu.
+Mỗi hành động trên sự cố tạo một bản ghi log có giá trị băm SHA-256 liên kết với bản ghi trước. Chức năng kiểm tra toàn vẹn có thể phát hiện khi nội dung hoặc thứ tự bản ghi trong chuỗi không còn nhất quán. Cơ chế này không thay thế chữ ký số, kho lưu trữ WORM hoặc kiểm soát truy cập ở tầng cơ sở dữ liệu.
 
 ---
 
@@ -240,7 +242,7 @@ NEW → TRIAGE → INVESTIGATING → CONTAINED → RECOVERED → RESOLVED → CL
 Khi sự cố được khai báo, hệ thống tự động thực hiện:
 - Sinh mã sự cố duy nhất: `INC-{năm}-{số tự tăng 6 chữ số}` (VD: `INC-2026-000042`)
 - Tính SLA Ack và SLA Resolve dựa trên mức độ nghiêm trọng
-- Tạo Playbook Tasks tự động dựa trên loại sự cố (Phishing, Mã độc, Rò rỉ dữ liệu, Truy cập trái phép)
+- Khi xác nhận danh mục và mức độ, hệ thống gắn checklist bắt buộc. Mức do người báo cáo cung cấp được lưu riêng.
 - Gửi email xác nhận cho người báo cáo
 - Gửi email thông báo cho đội Helpdesk
 - Cập nhật Dashboard real-time qua WebSocket
@@ -291,7 +293,7 @@ Hệ thống chạy một tác vụ nền (`SlaMonitorJob`) **quét mỗi 15 ph�
 
 ### 3. Cơ chế chống spam
 
-Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, recipient_key)` ghi nhận từng người nhận đã nhận thành công. Nhờ đó hệ thống không gửi lặp cho người đã nhận nhưng vẫn có thể thử lại riêng người nhận bị lỗi SMTP.
+Bảng `sla_alert_history` dùng khóa `UNIQUE(incident_id, cycle_number, alert_type, recipient_key)` để ghi nhận gửi thành công theo lượt và người nhận. Người nhận gặp lỗi SMTP có thể được thử lại. Cảnh báo tiếp nhận áp dụng cho lượt đầu.
 
 ## III. Yêu cầu chức năng nghiệp vụ
 
@@ -299,7 +301,7 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 
 | STT | Công việc | Loại | Quy định / Công thức liên quan | Ghi chú |
 |---|---|---|---|---|
-| 1 | Đăng nhập | Tra cứu | Bắt buộc có tài khoản; Email/username + mật khẩu; Khóa IP sau 5 lần sai liên tiếp | |
+| 1 | Đăng nhập | Tra cứu | Bắt buộc có tài khoản; khóa tài khoản sau 5 lần sai và khóa IP cục bộ sau 10 lần sai trong 15 phút | |
 | 2 | Đăng xuất | Xử lý | Thu hồi Refresh Token; Xóa cookie xác thực | |
 | 3 | Tạo tài khoản người dùng | Lưu trữ | Username và email duy nhất; Mật khẩu 12-72 ký tự (chứa hoa, thường, số, đặc biệt); Gán 1+ vai trò | |
 | 4 | Xem danh sách người dùng | Trích xuất | Hỗ trợ phân trang, tìm kiếm theo tên/email | |
@@ -321,8 +323,8 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 | 2 | Xem tất cả sự cố | Trích xuất | Không bị giới hạn phạm vi | |
 | 3 | Phân công sự cố | Xử lý | Phân công cho Analyst bất kỳ, ở bất kỳ trạng thái nào | |
 | 4 | Chuyển trạng thái bất kỳ | Cập nhật | Toàn quyền chuyển trạng thái (giống ADMIN) | |
-| 5 | Đóng sự cố (CLOSED) | Cập nhật | Bắt buộc chọn `resolutionType` (TRUE_POSITIVE / FALSE_POSITIVE / BENIGN / NOT_APPLICABLE); Bắt buộc nhập ghi chú | Phê duyệt |
-| 6 | Tái mở sự cố (REOPENED) | Cập nhật | Bắt buộc nhập ghi chú lý do; Hệ thống reset `closedAt`, `resolvedAt`, `resolutionType` | |
+| 5 | Đóng sự cố (CLOSED) | Cập nhật | Chọn kết luận, ghi lý do, tác động và RCA hoặc lý do miễn RCA. Ca thật mức cao cần ghi hậu kiểm | Phê duyệt |
+| 6 | Tái mở sự cố (REOPENED) | Cập nhật | Nhập lý do, lưu lịch sử lượt cũ và tạo hạn xử lý mới | |
 | 7 | Xem Dashboard thống kê | Trích xuất | SLA Compliance Rate, Resolution Breakdown, MTTR theo severity | |
 | 8 | Xuất báo cáo Excel / PDF | Trích xuất | Toàn bộ danh sách sự cố | |
 | 9 | Xem Audit Log toàn bộ | Trích xuất | Timeline mọi thao tác trên sự cố | |
@@ -334,7 +336,7 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 |---|---|---|---|---|
 | 1 | Đăng nhập / Đăng xuất | Tra cứu / Xử lý | Như trên | |
 | 2 | Xem tất cả sự cố | Trích xuất | Xem được mọi sự cố (không bị giới hạn) | Tier 1 |
-| 3 | Tiếp nhận sự cố (NEW → TRIAGE) | Cập nhật | Chỉ được chuyển từ NEW sang TRIAGE; Hệ thống ghi nhận `acknowledgedAt` | SLA Ack |
+| 3 | Tiếp nhận và xác nhận phân loại | Cập nhật | Xác nhận danh mục, mức độ, hệ thống ảnh hưởng, căn cứ và hồ sơ gốc nếu trùng | SLA Ack |
 | 4 | Phân công sự cố | Xử lý | Chỉ phân công sự cố ở trạng thái NEW hoặc TRIAGE; Chỉ phân công cho tài khoản ANALYST đang hoạt động | |
 | 5 | Nhận email thông báo sự cố mới | Tự động | Khi có sự cố mới được khai báo | |
 | 6 | Nhận email cảnh báo SLA Ack | Tự động | Khi sự cố sắp/đã quá hạn tiếp nhận | |
@@ -348,9 +350,9 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 | 2 | Xem sự cố được gán cho mình | Trích xuất | Chỉ xem được sự cố mà `assigned_to = user.id` | Phân quyền |
 | 3 | Chuyển trạng thái sự cố | Cập nhật | Chỉ cho sự cố mình được gán; Tuân thủ luồng trạng thái hợp lệ | |
 | 4 | Bắt đầu điều tra (TRIAGE → INVESTIGATING) | Cập nhật | Ghi nhận `acknowledgedAt` nếu chưa có | |
-| 5 | Ngăn chặn (INVESTIGATING → CONTAINED) | Cập nhật | Bắt buộc ghi chú biện pháp ngăn chặn | |
+| 5 | Ngăn chặn (INVESTIGATING → CONTAINED) | Cập nhật | Có thể ghi chú biện pháp ngăn chặn | |
 | 6 | Khôi phục (CONTAINED → RECOVERED) | Cập nhật | Ghi nhận các hành động khôi phục | |
-| 7 | Giải quyết (RECOVERED → RESOLVED) | Cập nhật | Bắt buộc nhập ghi chú Post-mortem | |
+| 7 | Giải quyết (RECOVERED → RESOLVED) | Cập nhật | Có thể ghi chú kết quả xử lý | |
 | 8 | Thêm IoC (Indicator of Compromise) | Lưu trữ | Chọn loại (IPV4, DOMAIN, SHA256_HASH, ...); Nhập giá trị + mô tả | |
 | 9 | Xóa IoC | Cập nhật | Soft delete: chuyển status ACTIVE → REMOVED; Ghi `removed_by` và `removed_at` | Bảo toàn chứng cứ |
 | 10 | Thêm Task (nhiệm vụ ứng phó) | Lưu trữ | Tạo nhiệm vụ con cho sự cố | |
@@ -383,7 +385,7 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 | 2 | Xoay vòng Refresh Token | Mỗi lần refresh → sinh token mới, thu hồi token cũ (Rotation) |
 | 3 | Chống brute-force | Khóa tài khoản sau 5 lần đăng nhập sai; Khóa IP sau 10 lần sai |
 | 4 | Phân quyền RBAC | Middleware kiểm tra vai trò trước mỗi API endpoint |
-| 5 | WebSocket real-time | Cập nhật Dashboard và thông báo assignment tức thì |
+| 5 | WebSocket | Phát tín hiệu để giao diện tải lại dữ liệu và nhận thông báo phân công |
 | 6 | Mã hóa dữ liệu nhạy cảm | Description sự cố mã hóa AES-GCM 256-bit khi lưu DB |
 | 7 | Migration tự động | Flyway quản lý version CSDL, rollback an toàn |
 | 8 | Email notification | Gửi thông báo qua SMTP cho các sự kiện quan trọng |
@@ -396,8 +398,8 @@ Bảng `sla_alert_history` với ràng buộc `UNIQUE(incident_id, alert_type, r
 | 2 | **Bảo mật** | Không lộ thông tin lỗi xác thực (generic error message); CORS whitelist |
 | 3 | **Khả dụng** | Hỗ trợ container hóa Docker; Health check endpoint (`/actuator/health`) |
 | 4 | **Khả mở rộng** | Kiến trúc tách biệt Backend/Frontend; RESTful API chuẩn |
-| 5 | **Tính toàn vẹn** | Audit log append-only với hash chain chống giả mạo |
-| 6 | **Giao diện** | Dark mode chuẩn SOC; Responsive; Glassmorphism design |
+| 5 | **Tính toàn vẹn** | Hash chain hỗ trợ phát hiện nhật ký không còn nhất quán |
+| 6 | **Giao diện** | Hỗ trợ giao diện sáng/tối và bố cục thích ứng với kích thước màn hình |
 
 ---
 
@@ -524,7 +526,6 @@ sequenceDiagram
     Frontend->>API: POST /api/incidents
     API->>DB: Sinh mã INC-YYYY-XXXXXX
     API->>DB: Tính SLA (ack_due_at, resolve_due_at)
-    API->>DB: Tạo Playbook Tasks tự động
     API->>DB: INSERT incidents + incident_tasks
     API->>DB: INSERT incident_logs (CREATE)
     API->>Mail: Gửi email xác nhận cho Reporter
@@ -567,16 +568,16 @@ sequenceDiagram
 
     Note over Analyst: Tiếp tục: CONTAINED → RECOVERED → RESOLVED
 
-    Analyst->>Frontend: Chuyển RESOLVED (kèm Post-mortem)
+    Analyst->>Frontend: Hoàn thành nhiệm vụ bắt buộc và trình duyệt kèm tóm tắt
     Frontend->>API: PATCH /api/incidents/{id}/status
     API->>DB: UPDATE status, resolved_at
     API-->>Frontend: 200 OK
 
     Manager->>Frontend: Xem xét và đóng sự cố
     Frontend->>API: PATCH /api/incidents/{id}/status
-    Note right of API: newStatus=CLOSED, resolutionType=TRUE_POSITIVE
+    Note right of API: Kiểm tra kết luận, tác động, RCA và hậu kiểm
     API->>DB: UPDATE status, closed_at, resolution_type
-    API->>DB: INSERT incident_logs (STATUS_CHANGE)
+    API->>DB: INSERT incident_logs (STATUS_CHANGE và CLOSURE_REVIEW)
     API-->>Frontend: 200 OK
 ```
 
@@ -590,17 +591,17 @@ flowchart TD
     B --> C[Điền form khai báo sự cố]
     C --> D{Hệ thống validate dữ liệu}
     D -->|Không hợp lệ| C
-    D -->|Hợp lệ| E[Tạo sự cố NEW + Tính SLA + Tạo Playbook Tasks]
+    D -->|Hợp lệ| E[Tạo sự cố NEW và tính SLA ban đầu]
     E --> F[Gửi email xác nhận + Thông báo Helpdesk]
-    F --> G[Helpdesk xem và đánh giá]
-    G --> H{True Positive?}
-    H -->|Không| I[Đóng ngay - FALSE_POSITIVE]
-    H -->|Có| J[Chuyển TRIAGE + Phân công Analyst]
+    F --> G[Helpdesk xác nhận TRIAGE và hệ thống gắn checklist]
+    G --> H{Cần điều tra?}
+    H -->|Không| I[Manager quyết định kết luận sàng lọc và đóng]
+    H -->|Có| J[Phân công Analyst đang hoạt động]
     J --> K[Analyst điều tra]
     K --> L[Thu thập IoC + Hoàn thành Tasks]
     L --> M[Ngăn chặn - CONTAINED]
     M --> N[Khôi phục - RECOVERED]
-    N --> O[Viết Post-mortem - RESOLVED]
+    N --> O[Trình duyệt RESOLVED kèm tóm tắt]
     O --> P[Manager xem xét]
     P --> Q{Phê duyệt?}
     Q -->|Chưa đạt| K
@@ -853,7 +854,7 @@ erDiagram
 | old_value | VARCHAR(255) | | Giá trị cũ |
 | new_value | VARCHAR(255) | | Giá trị mới |
 | note | TEXT | | Ghi chú |
-| record_hash | VARCHAR(128) | | Hash SHA-256 chống giả mạo |
+| record_hash | VARCHAR(128) | | Hash SHA-256 dùng để kiểm tra tính nhất quán |
 | created_at | TIMESTAMP | NOT NULL, DEFAULT now() | Thời điểm |
 
 #### Bảng `incident_iocs` — Chỉ số thỏa hiệp (IoC)
@@ -999,7 +1000,7 @@ erDiagram
 | 3 | Tính SLA: `ackDueAt`, `resolveDueAt` theo severity |
 | 4 | Sinh `incidentCode` = `INC-{year}-{sequence 6 chữ số}` |
 | 5 | Lưu sự cố vào DB (status = NEW) |
-| 6 | Tạo Playbook Tasks tự động theo loại sự cố |
+| 6 | Giữ phân loại ở dạng ước lượng đến khi Helpdesk hoặc cấp quản lý xác nhận |
 | 7 | Ghi Audit Log (action = CREATE) |
 | 8 | **After commit:** Gửi email + WebSocket notification |
 
@@ -1007,12 +1008,12 @@ erDiagram
 
 | Bước | Xử lý |
 |---|---|
-| 1 | Kiểm tra quyền: ADMIN/MANAGER (toàn quyền), HELPDESK (chỉ NEW→TRIAGE), ANALYST (chỉ sự cố mình xử lý) |
+| 1 | HELPDESK tiếp nhận, ANALYST xử lý ca được giao, ADMIN/MANAGER duyệt, đóng hoặc mở lại |
 | 2 | Validate transition hợp lệ (`IncidentStatusTransitionValidator`) |
-| 3 | Kiểm tra bắt buộc ghi chú cho RESOLVED, CLOSED, REOPENED |
-| 4 | Kiểm tra bắt buộc `resolutionType` cho CLOSED |
+| 3 | Kiểm tra đã phân loại, đã phân công và đã hoàn thành checklist ở các bước tương ứng |
+| 4 | Kiểm tra các trường bắt buộc khi trình duyệt, đóng, trả về hoặc mở lại |
 | 5 | Cập nhật timestamp tương ứng (`acknowledgedAt`, `resolvedAt`, `closedAt`) |
-| 6 | Nếu REOPENED → reset `closedAt`, `resolvedAt`, `resolutionType` |
+| 6 | Khi mở lại, lưu lượt trước vào `incident_cycles`, tạo hạn xử lý và đặt lại checklist cho lượt mới |
 | 7 | Ghi Audit Log (action = STATUS_CHANGE) |
 | 8 | **After commit:** WebSocket notification |
 
@@ -1072,7 +1073,7 @@ Risk Level: 0-24 = LOW, 25-49 = MEDIUM, 50-74 = HIGH, 75-100 = CRITICAL
 
 ## I. Màn hình Đăng nhập
 
-Màn hình cho phép người dùng đăng nhập vào hệ thống bằng tài khoản username và mật khẩu. Giao diện Dark mode chuẩn SOC, thiết kế Glassmorphism với hiệu ứng nền gradient động. Mọi lỗi xác thực đều hiển thị chung thông báo "Tên đăng nhập hoặc mật khẩu không đúng" để bảo mật, không tiết lộ tài khoản có tồn tại hay không.
+Màn hình cho phép người dùng đăng nhập bằng tên tài khoản và mật khẩu. Các lỗi xác thực sử dụng cùng một thông báo để hạn chế việc suy đoán tài khoản có tồn tại hay không.
 
 *(Hình 4.1 — Màn hình Đăng nhập)*
 
@@ -1166,26 +1167,26 @@ SEED_USERNAME=admin SEED_PASSWORD='<mật-khẩu>' node seed.mjs
 
 ### Danh sách tình trạng cài đặt các chức năng
 
-| STT | Chức năng | Mức độ hoàn thành | Ghi chú |
+| STT | Chức năng | Trạng thái triển khai | Căn cứ kiểm tra |
 |---|---|---|---|
-| 1 | Đăng nhập / Đăng xuất / Refresh Token | 100% | JWT + HttpOnly Cookie |
-| 2 | Chống brute-force (khóa IP + tài khoản) | 100% | |
-| 3 | Quản lý người dùng (CRUD + RBAC) | 100% | 5 vai trò |
-| 4 | Khai báo sự cố | 100% | Auto SLA + Playbook Tasks |
-| 5 | Luồng trạng thái 8 bước | 100% | Transition validator |
-| 6 | Phân công sự cố | 100% | WebSocket notification |
-| 7 | IoC Tracking (CRUD + Soft Delete) | 100% | 7 loại IoC |
-| 8 | Playbook Tasks (CRUD + Toggle) | 100% | Auto-generate theo category |
-| 9 | Audit Log (Append-only + Hash chain) | 100% | Tamper-evident |
-| 10 | Giám sát SLA tự động | 100% | Quét 15 phút + email |
-| 11 | Dashboard thống kê | 100% | 7 biểu đồ + 4 thẻ KPI |
-| 12 | Xuất Excel / PDF | 100% | Apache POI + OpenPDF |
-| 13 | Email notification | 100% | SMTP |
-| 14 | WebSocket real-time | 100% | STOMP |
-| 15 | Mã hóa dữ liệu nhạy cảm | 100% | AES-GCM 256-bit |
-| 16 | Upload tệp đính kèm | 100% | |
-| 17 | Risk Score tự động | 100% | 0-100 điểm |
-| 18 | Dark Mode giao diện SOC | 100% | Ant Design Token |
+| 1 | Đăng nhập / Đăng xuất / Refresh Token | Đã triển khai | Integration test xác thực và phân quyền |
+| 2 | Giới hạn đăng nhập sai | Đã triển khai | Unit test và integration test xác thực |
+| 3 | Quản lý người dùng và RBAC | Đã triển khai | Integration test API quản trị người dùng |
+| 4 | Khai báo sự cố | Đã triển khai | Integration test tạo sự cố và validation |
+| 5 | Luồng trạng thái 8 bước | Đã triển khai | Unit test transition và integration test luồng nghiệp vụ |
+| 6 | Phân công sự cố | Đã triển khai | Integration test phân quyền theo vai trò |
+| 7 | Quản lý IoC và soft delete | Đã triển khai | Unit test validation và integration test tương quan IoC |
+| 8 | Playbook Tasks | Đã triển khai | Unit test service; chưa có E2E giao diện |
+| 9 | Audit Log và hash chain | Đã triển khai | Unit test tạo và kiểm tra chuỗi băm |
+| 10 | Giám sát SLA tự động | Đã triển khai | Unit test scheduler và lịch sử người nhận |
+| 11 | Dashboard thống kê | Đã triển khai | Unit test service; chưa có E2E biểu đồ |
+| 12 | Xuất Excel / PDF | Đã triển khai | Unit test nội dung và font PDF |
+| 13 | Thông báo email | Có cấu hình | Mặc định tắt; cần SMTP để kiểm thử tích hợp thực tế |
+| 14 | Cập nhật qua WebSocket | Đã triển khai | Unit test tín hiệu; chưa có E2E trình duyệt |
+| 15 | Mã hóa trường mô tả | Đã triển khai | Unit test AES-GCM converter |
+| 16 | Tệp đính kèm | Đã triển khai | Kiểm tra MIME, chữ ký tệp, kích thước và đường dẫn |
+| 17 | Risk Score | Đã triển khai | Tính động từ severity, IoC, hệ thống ảnh hưởng và SLA |
+| 18 | Giao diện sáng/tối | Đã triển khai | Kiểm tra thủ công |
 
 ## II. Thử nghiệm
 
@@ -1193,14 +1194,14 @@ SEED_USERNAME=admin SEED_PASSWORD='<mật-khẩu>' node seed.mjs
 
 | Hạng mục | Kết quả |
 |---|---|
-| Backend (JUnit, Spring Boot, Testcontainers/PostgreSQL) | 80/80 test thành công |
-| Frontend (Vitest) | 2/2 test thành công |
-| Frontend ESLint | Không có lỗi |
+| Backend (JUnit, Spring Boot, Testcontainers/PostgreSQL) | 111/111 test thành công |
+| Frontend (Vitest) | 9/9 test thành công trong 2 test suite |
+| Frontend Oxlint | Không có lỗi |
 | Frontend production build | Thành công |
 | npm audit (production dependencies) | Không có lỗ hổng |
 | Docker Compose validation | Hợp lệ |
-| Docker image build | Thành công, có healthcheck |
-| JaCoCo backend | 46,00% line coverage; CI yêu cầu tối thiểu 40% |
+| Docker image backend | Dockerfile có healthcheck; cần chạy lại build khi đóng gói bản nộp cuối |
+| JaCoCo backend | 62,78% line coverage và 46,54% branch coverage; CI yêu cầu tối thiểu 40% line |
 
 Pipeline CI tự động chạy các bước trên khi push hoặc tạo pull request và lưu báo cáo JaCoCo làm artifact.
 
@@ -1215,8 +1216,9 @@ Pipeline CI tự động chạy các bước trên khi push hoặc tạo pull re
 
 1. **Reporter** đăng nhập → Khai báo sự cố Ransomware (CRITICAL)
 2. **Helpdesk** đăng nhập → Tiếp nhận (NEW→TRIAGE) → Phân công cho Analyst
-3. **Analyst** đăng nhập → Điều tra → Thêm IoC, Tasks, Comments → Chuyển qua các trạng thái: INVESTIGATING → CONTAINED → RECOVERED → RESOLVED
-4. **Manager** đăng nhập → Xem Dashboard → Xem chi tiết → Đóng sự cố (CLOSED, TRUE_POSITIVE) → Xuất báo cáo Excel/PDF
+3. **Analyst** đăng nhập → Điều tra → Thu thập IoC, hoàn thành checklist bắt buộc → Ghi tóm tắt và trình duyệt
+4. **Manager** đăng nhập → Xem hàng chờ duyệt → Ghi kết luận, tác động, RCA và hậu kiểm nếu cần → Đóng hồ sơ → Xuất báo cáo
+5. **Manager** có thể mở lại kèm lý do. Hồ sơ chuyển sang lượt xử lý mới và vẫn giữ dữ liệu báo cáo của lượt đã đóng.
 
 ---
 
@@ -1224,55 +1226,59 @@ Pipeline CI tự động chạy các bước trên khi push hoặc tạo pull re
 
 ## I. Kết quả đã thực hiện
 
-Nhóm đã hoàn thành xây dựng **Hệ thống Quản lý Sự cố An Toàn Thông Tin chuẩn SOC** với đầy đủ các tính năng:
+Nhóm đã xây dựng được một hệ thống quản lý sự cố ATTT đáp ứng phạm vi chức năng đã xác định cho đồ án:
 
-1. **Quản lý vòng đời sự cố** tuân theo tiêu chuẩn NIST SP 800-61 với 8 trạng thái và luồng chuyển đổi nghiêm ngặt
-2. **Phân quyền RBAC 5 cấp** (Admin, Manager, Helpdesk, Analyst, Reporter) phù hợp mô hình SOC tiered thực tế
-3. **SLA Tracking & Auto-escalation**: Tự động tính deadline, giám sát 15 phút/lần, gửi email cảnh báo và leo thang
-4. **IoC Tracking**: Hỗ trợ 7 loại chỉ số thỏa hiệp với cơ chế soft-delete bảo toàn chứng cứ
-5. **Playbook Tasks**: Tự động tạo checklist ứng phó theo loại sự cố
-6. **Audit Trail bất biến**: Hash chain SHA-256 chống giả mạo dữ liệu kiểm toán
-7. **Dashboard điều hành** real-time với các chỉ số SOC quan trọng (SLA Compliance, MTTR, Resolution Breakdown)
+Phiên bản hiện tại tách thông tin khai báo khỏi hồ sơ kỹ thuật, bảo toàn tệp chứng cứ theo mã băm và hỗ trợ khóa tài khoản khẩn cấp đi kèm hàng bàn giao. Ca nghiêm trọng có thể leo thang trong lúc điều tra và yêu cầu xác nhận. Chủ dịch vụ xác nhận khôi phục. Phê duyệt ca thật mức cao yêu cầu người duyệt độc lập và tạo nhiệm vụ hậu kiểm. Dashboard tách ca tồn hiện tại khỏi số liệu theo kỳ.
+
+1. **Quản lý vòng đời sự cố** bằng 8 trạng thái và các quy tắc chuyển đổi có kiểm soát
+2. **Phân quyền RBAC 5 vai trò** (Admin, Manager, Helpdesk, Analyst, Reporter)
+3. **Theo dõi SLA**: Tính thời hạn, quét định kỳ 15 phút và gửi email khi cấu hình SMTP được bật
+4. **Quản lý IoC**: Hỗ trợ 7 loại chỉ số thỏa hiệp với cơ chế soft delete
+5. **Playbook Tasks**: Tạo danh sách nhiệm vụ mẫu theo loại sự cố
+6. **Kiểm tra toàn vẹn Audit Trail**: chuỗi băm SHA-256 giúp phát hiện nội dung nhật ký bị thay đổi
+7. **Dashboard thống kê** với các chỉ số SLA, thời gian xử lý và kết luận sự cố
 8. **Xuất báo cáo** Excel và PDF
-9. **Bảo mật**: JWT + Refresh Token Rotation, mã hóa AES-GCM, chống brute-force
+9. **Bảo vệ truy cập và dữ liệu**: JWT, refresh token rotation, AES-GCM và giới hạn đăng nhập sai
 
 ## II. Ưu khuyết điểm
 
 ### Ưu điểm
-- Luồng xử lý chặt chẽ theo tiêu chuẩn quốc tế (NIST, SANS)
-- Phân quyền chi tiết, sát thực tế vận hành SOC
-- Cơ chế kiểm toán bất biến với hash chain
-- Giao diện Dark mode chuyên dụng cho SOC 24/7
+- Luồng xử lý có phân vai và được xây dựng có tham khảo tài liệu của NIST, SANS
+- Phân quyền được kiểm tra ở cả lớp bảo mật và lớp nghiệp vụ
+- Cơ chế kiểm tra toàn vẹn nhật ký bằng hash chain
+- Giao diện hỗ trợ chế độ sáng/tối
 - Hỗ trợ cập nhật real-time qua WebSocket
-- Container hóa bằng Docker, dễ triển khai
+- Báo cáo PDF nhúng font Unicode để hiển thị tiếng Việt có dấu
+- Có cấu hình Docker Compose cho backend, PostgreSQL và pgAdmin
 
 ### Khuyết điểm
 - Chưa tích hợp trực tiếp với hệ thống SIEM/IDS thực tế (Splunk, Wazuh)
 - Chưa hỗ trợ đa ngôn ngữ (i18n)
-- Report PDF chưa hỗ trợ font Unicode tiếng Việt đầy đủ
 - Chưa có tính năng tùy chỉnh SLA linh hoạt qua giao diện (đang hardcode trong code)
+- Chưa có bộ kiểm thử E2E cho các luồng giao diện chính
+- Chưa có image hoặc reverse proxy dành riêng cho frontend production
 
 ## III. Hướng mở rộng trong tương lai
 
-1. **Tích hợp SIEM**: Kết nối với Splunk, Wazuh, ELK Stack để tự động tiếp nhận cảnh báo
-2. **Threat Intelligence Feed**: Tự động enrichment IoC từ VirusTotal, AbuseIPDB
-3. **SOAR Automation**: Tự động thực thi playbook (block IP, isolate host) thông qua API
-4. **Multi-tenant**: Hỗ trợ nhiều tổ chức trên cùng hệ thống (SaaS)
-5. **Mobile App**: Ứng dụng mobile cho SOC analyst on-call
-6. **Bảng cấu hình SLA**: Cho phép Manager tùy chỉnh SLA theo từng loại sự cố và mức độ
-7. **Thống kê nâng cao**: Machine Learning dự đoán xu hướng sự cố
+1. Bổ sung kiểm thử E2E cho các luồng đăng nhập, khai báo, phân công, xử lý và đóng sự cố
+2. Chuyển SLA và playbook mẫu sang bảng cấu hình có lịch sử thay đổi
+3. Hoàn thiện quy trình đóng gói frontend và reverse proxy cho môi trường triển khai
+4. Bổ sung cơ chế lưu trữ tệp ngoài local filesystem và chính sách sao lưu
+5. Xây dựng API tiếp nhận cảnh báo có xác thực để tích hợp với SIEM/IDS trong giai đoạn sau
+6. Tích hợp nguồn threat intelligence sau khi xác định yêu cầu bản quyền, hạn mức và chính sách bảo vệ dữ liệu
 
 ---
 
 # TÀI LIỆU THAM KHẢO
 
-1. NIST SP 800-61 Rev. 2 — *Computer Security Incident Handling Guide*. National Institute of Standards and Technology, 2012.
-2. SANS Institute — *Incident Handler's Handbook*. SANS Institute, 2012.
-3. Spring Boot Reference Documentation — https://docs.spring.io/spring-boot/docs/3.3.x/reference/html/
-4. Spring Security Reference — https://docs.spring.io/spring-security/reference/
-5. PostgreSQL 16 Documentation — https://www.postgresql.org/docs/16/
-6. React Documentation — https://react.dev/
-7. Ant Design — https://ant.design/
-8. OWASP — *Authentication Cheat Sheet*, *Session Management Cheat Sheet* — https://cheatsheetseries.owasp.org/
-9. JSON Web Token (JWT) — RFC 7519 — https://tools.ietf.org/html/rfc7519
-10. Docker Documentation — https://docs.docker.com/
+1. NIST SP 800-61 Rev. 3 — *Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile*. National Institute of Standards and Technology, 2025. https://doi.org/10.6028/NIST.SP.800-61r3
+2. NIST SP 800-61 Rev. 2 — *Computer Security Incident Handling Guide*. National Institute of Standards and Technology, 2012. Tài liệu đã được Rev. 3 thay thế; báo cáo sử dụng để giải thích mô hình bốn giai đoạn dùng khi thiết kế luồng trạng thái.
+3. SANS Institute — *Incident Handler's Handbook*. SANS Institute, 2012.
+4. Spring Boot Reference Documentation — https://docs.spring.io/spring-boot/
+5. Spring Security Reference — https://docs.spring.io/spring-security/reference/
+6. PostgreSQL 16 Documentation — https://www.postgresql.org/docs/16/
+7. React Documentation — https://react.dev/
+8. Ant Design — https://ant.design/
+9. OWASP Cheat Sheet Series — https://cheatsheetseries.owasp.org/
+10. JSON Web Token (JWT) — RFC 7519 — https://www.rfc-editor.org/rfc/rfc7519
+11. Docker Documentation — https://docs.docker.com/

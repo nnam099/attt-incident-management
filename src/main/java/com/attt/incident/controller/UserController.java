@@ -81,6 +81,13 @@ public class UserController {
     }
 
     @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/admin/users/{id}/emergency-lock")
+    public UserResponse emergencyLock(@PathVariable Long id,
+            @Valid @RequestBody com.attt.incident.dto.ActionNoteRequest request, Principal principal) {
+        return userService.emergencyLock(id, request.note(), principal.getName());
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/admin/users/{id}/unlock")
     public ResponseEntity<UserResponse> unlockLoginAttempts(@PathVariable Long id) {
         return ResponseEntity.ok(userService.unlockLoginAttempts(id));

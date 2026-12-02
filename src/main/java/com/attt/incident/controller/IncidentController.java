@@ -48,6 +48,31 @@ public class IncidentController {
             Authentication authentication) {
         return ResponseEntity.ok(incidentService.assignIncident(id, request, authentication));
     }
+
+    @PatchMapping("/{id}/triage")
+    public IncidentResponse triageIncident(@PathVariable Long id,
+            @Valid @RequestBody com.attt.incident.dto.IncidentTriageRequest request,
+            Authentication authentication) {
+        return incidentService.triageIncident(id, request, authentication);
+    }
+
+    @PatchMapping("/{id}/severity")
+    public IncidentResponse changeSeverity(@PathVariable Long id,
+            @Valid @RequestBody com.attt.incident.dto.IncidentSeverityRequest request, Authentication authentication) {
+        return incidentService.changeSeverity(id, request, authentication);
+    }
+
+    @PostMapping("/{id}/escalation/acknowledge")
+    public IncidentResponse acknowledgeEscalation(@PathVariable Long id,
+            @Valid @RequestBody com.attt.incident.dto.ActionNoteRequest request, Authentication authentication) {
+        return incidentService.acknowledgeEscalation(id, request.note(), authentication);
+    }
+
+    @PostMapping("/{id}/recovery/verify")
+    public IncidentResponse verifyRecovery(@PathVariable Long id,
+            @Valid @RequestBody com.attt.incident.dto.ActionNoteRequest request, Authentication authentication) {
+        return incidentService.verifyRecovery(id, request.note(), authentication);
+    }
     @GetMapping
     public ResponseEntity<PageResponse<IncidentResponse>> getIncidents(
             @RequestParam(required = false) com.attt.incident.entity.IncidentStatus status,
@@ -56,10 +81,11 @@ public class IncidentController {
             @RequestParam(required = false) com.attt.incident.entity.IncidentMineScope mine,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "false") boolean overdue,
+            @RequestParam(defaultValue = "false") boolean handover,
             org.springframework.data.domain.Pageable pageable,
             Authentication authentication) {
         return ResponseEntity.ok(PageResponse.from(incidentService.getIncidents(
-                status, severity, assigneeId, mine, q, overdue, pageable, authentication)));
+                status, severity, assigneeId, mine, q, overdue, handover, pageable, authentication)));
     }
 
     @GetMapping("/{id}/logs")
@@ -122,5 +148,39 @@ public class IncidentController {
             @PathVariable Long taskId,
             Authentication authentication) {
         return ResponseEntity.ok(incidentService.toggleTask(id, taskId, authentication));
+    }
+
+    @PostMapping("/{id}/tasks/{taskId}/waive")
+    public com.attt.incident.dto.TaskResponse waiveTask(@PathVariable Long id, @PathVariable Long taskId,
+            @Valid @RequestBody com.attt.incident.dto.ActionNoteRequest request, Authentication auth) {
+        return incidentService.waiveTask(id, taskId, request.note(), auth);
+    }
+
+    @GetMapping("/{id}/follow-ups")
+    public java.util.List<com.attt.incident.dto.IncidentFollowUpResponse> followUps(@PathVariable Long id, Authentication auth) {
+        return incidentService.getFollowUps(id, auth);
+    }
+
+    @GetMapping("/my-follow-ups")
+    public java.util.List<com.attt.incident.dto.IncidentFollowUpResponse> myFollowUps(Authentication auth) {
+        return incidentService.getMyFollowUps(auth);
+    }
+
+    @GetMapping("/follow-ups/queue")
+    public PageResponse<com.attt.incident.dto.IncidentFollowUpResponse> followUpQueue(
+            org.springframework.data.domain.Pageable pageable, Authentication auth) {
+        return PageResponse.from(incidentService.getFollowUpQueue(pageable, auth));
+    }
+
+    @PostMapping("/{id}/follow-ups/{followUpId}/complete")
+    public com.attt.incident.dto.IncidentFollowUpResponse completeFollowUp(@PathVariable Long id, @PathVariable Long followUpId,
+            @Valid @RequestBody com.attt.incident.dto.ActionNoteRequest request, Authentication auth) {
+        return incidentService.completeFollowUp(id, followUpId, request.note(), auth);
+    }
+
+    @PatchMapping("/{id}/follow-ups/{followUpId}/owner")
+    public com.attt.incident.dto.IncidentFollowUpResponse reassignFollowUp(@PathVariable Long id, @PathVariable Long followUpId,
+            @Valid @RequestBody com.attt.incident.dto.FollowUpOwnerRequest request, Authentication auth) {
+        return incidentService.reassignFollowUp(id, followUpId, request.username(), auth);
     }
 }

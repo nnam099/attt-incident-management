@@ -25,6 +25,7 @@ public class CategoryController {
                         .id(cat.getId())
                         .name(cat.getName())
                         .description(cat.getDescription())
+                        .defaultSeverity(cat.getDefaultSeverity())
                         .build())
                 .collect(Collectors.toList());
         return ResponseEntity.ok(categories);

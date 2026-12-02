@@ -21,6 +21,27 @@ public interface IncidentRepository extends JpaRepository<Incident, Long>, JpaSp
     @Query("SELECT COUNT(i) FROM Incident i WHERE i.status <> 'CLOSED'")
     long countOpenIncidents();
 
+    boolean existsByAssignedToIdAndStatusNot(Long assigneeId, IncidentStatus status);
+
+    @Query("""
+            select count(i) from Incident i
+            where (i.status = 'NEW' and i.acknowledgedAt is null and i.ackDueAt <= :now)
+               or (i.status not in ('RESOLVED', 'CLOSED') and i.resolveDueAt <= :now)
+            """)
+    long countOpenOverdue(java.time.LocalDateTime now);
+
+    @Query("select count(i) from Incident i where i.status <> 'CLOSED' and i.assignedTo.enabled = false")
+    long countHandoverCases();
+
+    @Query("""
+            select i from Incident i where i.status <> 'CLOSED'
+              and i.escalatedAt <= :cutoff and i.escalationAcknowledgedAt is null
+            """)
+    java.util.List<Incident> findUnacknowledgedEscalations(java.time.LocalDateTime cutoff);
+
+    @Query("select i from Incident i where i.resolvedAt between :start and :end or i.closedAt between :start and :end")
+    java.util.List<Incident> findCompletedInPeriod(java.time.LocalDateTime start, java.time.LocalDateTime end);
+
     @Query("SELECT i.severity, COUNT(i) FROM Incident i WHERE i.status <> 'CLOSED' GROUP BY i.severity")
     java.util.List<Object[]> countOpenBySeverity();
 

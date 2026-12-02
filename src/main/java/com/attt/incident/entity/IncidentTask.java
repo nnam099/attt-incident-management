@@ -36,6 +36,12 @@ public class IncidentTask {
     @Builder.Default
     private boolean isCompleted = false;
 
+    @Column(nullable = false)
+    private boolean required;
+
+    @Column(name = "waiver_reason", length = 2000)
+    private String waiverReason;
+
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 

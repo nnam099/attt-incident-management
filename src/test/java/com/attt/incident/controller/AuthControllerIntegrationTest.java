@@ -90,6 +90,7 @@ class AuthControllerIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.token").isString())
                 .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(jsonPath("$.username").value("admin"))
+                .andExpect(jsonPath("$.fullName").value("Quản trị viên hệ thống"))
                 .andExpect(jsonPath("$.roles[0]").value("ROLE_ADMIN"))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE,
                         org.hamcrest.Matchers.containsString("incident_refresh=")))
@@ -236,6 +237,7 @@ class AuthControllerIntegrationTest extends BaseIntegrationTest {
                         .cookie(refreshCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isString())
+                .andExpect(jsonPath("$.fullName").value("Quản trị viên hệ thống"))
                 .andReturn();
 
         Cookie rotatedCookie = extractRefreshCookie(refreshResult);

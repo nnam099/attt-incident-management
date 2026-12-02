@@ -9,9 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import com.attt.incident.TestPostgres;
 
 import jakarta.persistence.EntityManagerFactory;
 import javax.sql.DataSource;
@@ -21,24 +19,19 @@ import java.util.Properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@Testcontainers
 class FlywayV4_1MigrationTest {
 
-    @Container
-    private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
-            .withDatabaseName("test_db")
-            .withUsername("test")
-            .withPassword("test");
+    private static final TestPostgres postgres = TestPostgres.database();
 
     private static String getBaseJdbcUrl() {
         return postgres.getJdbcUrl();
     }
 
     private static String createIsolatedDatabase(String dbName) throws SQLException {
+        dbName += "_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         try (Connection rootConn = DriverManager.getConnection(getBaseJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             rootConn.setAutoCommit(true);
             try (Statement stmt = rootConn.createStatement()) {
-                stmt.execute("DROP DATABASE IF EXISTS " + dbName);
                 stmt.execute("CREATE DATABASE " + dbName);
             }
         }
@@ -68,11 +61,44 @@ class FlywayV4_1MigrationTest {
     }
 
     @Test
+    void workflowMigrationPreservesExistingIncidentsAndSeparatesSlaCycles() throws SQLException {
+        String dbUrl = createIsolatedDatabase("db_workflow_upgrade");
+        Flyway.configure().dataSource(dbUrl, postgres.getUsername(), postgres.getPassword())
+                .target("10").load().migrate();
+        try (Connection conn = DriverManager.getConnection(dbUrl, postgres.getUsername(), postgres.getPassword());
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("""
+                    INSERT INTO incidents (id, incident_code, title, severity, status, created_at)
+                    VALUES (100, 'INC-TEST-WORKFLOW', 'Ca có từ V10', 'HIGH', 'INVESTIGATING', '2026-01-01 08:00:00')
+                    """);
+            stmt.execute("""
+                    INSERT INTO sla_alert_history (incident_id, alert_type, recipient_scope, recipient_key)
+                    VALUES (100, 'RESOLVE_WARNING', 'OPERATIONAL', 'analyst@example.test')
+                    """);
+            Flyway.configure().dataSource(dbUrl, postgres.getUsername(), postgres.getPassword()).load().migrate();
+            try (ResultSet row = stmt.executeQuery("""
+                    SELECT cycle_number, reported_severity, cycle_started_at = created_at, triaged_at IS NOT NULL
+                    FROM incidents WHERE id = 100
+                    """)) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getInt(1)).isEqualTo(1);
+                assertThat(row.getString(2)).isEqualTo("HIGH");
+                assertThat(row.getBoolean(3)).isTrue();
+                assertThat(row.getBoolean(4)).isTrue();
+            }
+            assertThat(stmt.executeUpdate("""
+                    INSERT INTO sla_alert_history (incident_id, cycle_number, alert_type, recipient_scope, recipient_key)
+                    VALUES (100, 2, 'RESOLVE_WARNING', 'OPERATIONAL', 'analyst@example.test')
+                    """)).isEqualTo(1);
+        }
+    }
+
+    @Test
     @DisplayName("Kịch bản 1 (Fresh Database): Migration tuần tự thành công và Hibernate JPA validate thành công")
     void testFreshDatabaseMigrationAndHibernateValidation() throws Exception {
         String dbUrl = createIsolatedDatabase("db_fresh");
 
-        // 1. Chạy toàn bộ migration tuần tự từ V1 -> V10
+        // 1. Chạy toàn bộ migration tuần tự từ V1 -> V11
         Flyway flyway = Flyway.configure()
                 .dataSource(dbUrl, postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration")
@@ -80,7 +106,7 @@ class FlywayV4_1MigrationTest {
 
         MigrateResult result = flyway.migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.targetSchemaVersion).isEqualTo("10");
+        assertThat(result.targetSchemaVersion).isEqualTo("12");
         assertThat(result.migrationsExecuted).isGreaterThanOrEqualTo(11);
 
         // 2. Kiểm tra Hibernate JPA ddl-auto: validate

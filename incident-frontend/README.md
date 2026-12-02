@@ -5,8 +5,8 @@
 ## 🎨 Điểm nhấn Giao diện (UI/UX)
 - **Không gian theo vai trò:** Menu, trang mở đầu, cột danh sách và thao tác chi tiết thay đổi theo quyền nghiệp vụ.
 - **Giao diện SOC sáng/tối:** Bảng điều phối dùng IBM Plex Sans, Space Grotesk và bảng màu nhất quán; người dùng có thể đổi theme.
-- **Biểu đồ thời gian thực (Recharts):** Biểu diễn trực quan tỷ lệ tuân thủ SLA, chất lượng cảnh báo (Resolution Breakdown) và xu hướng sự cố.
-- **Tương tác Real-time:** Kết nối WebSocket / STOMP với Backend để tự động làm mới số liệu Dashboard mà không cần F5.
+- **Tổng quan SOC:** MANAGER xem hàng chờ phê duyệt và tiến độ SLA theo kỳ.
+- **Cập nhật trực tiếp:** Danh sách sự cố và tổng quan SOC tự làm mới qua WebSocket / STOMP.
 
 | Vai trò | Trang mở đầu | Tác vụ chính |
 | --- | --- | --- |

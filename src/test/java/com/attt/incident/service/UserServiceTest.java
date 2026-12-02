@@ -23,6 +23,7 @@ class UserServiceTest {
     @Mock RoleRepository roleRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock RefreshTokenRepository refreshTokenRepository;
+    @Mock com.attt.incident.repository.IncidentRepository incidentRepository;
     @InjectMocks UserService userService;
 
     @Test
@@ -50,5 +51,18 @@ class UserServiceTest {
         assertEquals(4L, user.getTokenVersion());
         verify(refreshTokenRepository).deleteByUser(user);
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void analystWithOpenAssignmentsMustHandThemOverBeforeBeingDisabled() {
+        User analyst = User.builder().id(7L).username("analyst").enabled(true).build();
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(analyst));
+        when(incidentRepository.existsByAssignedToIdAndStatusNot(
+                7L, com.attt.incident.entity.IncidentStatus.CLOSED)).thenReturn(true);
+
+        assertThrows(com.attt.incident.exception.BadRequestException.class,
+                () -> userService.lockUnlockAccount(7L, false, "admin"));
+        assertTrue(analyst.isEnabled());
+        verifyNoInteractions(refreshTokenRepository);
     }
 }

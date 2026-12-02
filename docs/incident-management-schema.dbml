@@ -43,6 +43,7 @@ Enum resolution_type {
   FALSE_POSITIVE
   BENIGN
   NOT_APPLICABLE
+  DUPLICATE
 }
 
 Enum ioc_status {
@@ -55,6 +56,7 @@ Enum sla_alert_type {
   ACK_BREACHED
   RESOLVE_WARNING
   RESOLVE_BREACHED
+  CRITICAL_UNACKNOWLEDGED
 }
 
 TableGroup incident_management {
@@ -69,6 +71,8 @@ TableGroup incident_management {
   public.security_audit_logs
   public.incident_iocs
   public.incident_tasks
+  public.incident_cycles
+  public.incident_follow_ups
   public.sla_alert_history
 }
 
@@ -116,9 +120,23 @@ Table public.incidents {
   incident_code varchar(30) [not null, unique]
   title varchar(255) [not null]
   description text
+  reported_title varchar(255)
+  reported_description text
+  intake_department varchar(100)
+  service_owner_id bigint
+  resolved_by bigint
+  recovery_verified_at timestamp
+  escalated_at timestamp
+  escalation_acknowledged_at timestamp
   affected_system varchar(255)
   category_id bigint
   severity incident_severity [not null]
+  reported_severity incident_severity
+  triaged_at timestamp
+  duplicate_of_id bigint
+  cycle_number int [not null, default: 1]
+  cycle_started_at timestamp [not null]
+  version bigint [not null, default: 0]
   status incident_status [not null, default: 'NEW']
   reported_by bigint
   assigned_to bigint
@@ -127,6 +145,7 @@ Table public.incidents {
   ack_due_at timestamp
   acknowledged_at timestamp
   resolve_due_at timestamp
+  resolved_at timestamp
   resolution_type resolution_type
   closed_at timestamp
   created_at timestamp [not null, default: `now()`]
@@ -140,6 +159,8 @@ Table public.incidents {
     reported_by [name: 'idx_incidents_reported_by']
     ack_due_at [name: 'idx_incidents_ack_due_at']
     resolve_due_at [name: 'idx_incidents_resolve_due_at']
+    resolved_at [name: 'idx_incidents_resolved_at']
+    closed_at [name: 'idx_incidents_closed_at']
   }
 }
 
@@ -152,6 +173,7 @@ Table public.incident_logs {
   new_value varchar(255)
   note text
   record_hash varchar(128)
+  previous_hash varchar(128)
   created_at timestamp [not null, default: `now()`]
 
   Indexes {
@@ -168,6 +190,9 @@ Table public.incident_attachments {
   file_size bigint
   uploaded_by bigint
   uploaded_at timestamp [not null, default: `now()`]
+  sha256 varchar(64)
+  evidence_source varchar(500)
+  collected_at timestamp
 
   Indexes {
     incident_id [name: 'idx_incident_attachments_incident_id']
@@ -213,6 +238,8 @@ Table public.incident_tasks {
   incident_id bigint [not null]
   task_name varchar(255) [not null]
   is_completed boolean [not null, default: false]
+  required boolean [not null, default: false]
+  waiver_reason varchar(2000)
   completed_at timestamp
   completed_by bigint
 
@@ -222,15 +249,50 @@ Table public.incident_tasks {
   }
 }
 
+Table public.incident_cycles {
+  id bigint [pk, increment]
+  incident_id bigint [not null]
+  cycle_number int [not null]
+  started_at timestamp [not null]
+  resolve_due_at timestamp
+  resolved_at timestamp
+  closed_at timestamp
+  resolution_type resolution_type
+  severity incident_severity [not null]
+
+  Indexes {
+    (incident_id, cycle_number) [unique]
+    resolved_at [name: 'idx_incident_cycles_resolved_at']
+    closed_at [name: 'idx_incident_cycles_closed_at']
+  }
+}
+
+Table public.incident_follow_ups {
+  id bigint [pk, increment]
+  incident_id bigint [not null]
+  cycle_number int [not null]
+  description text [not null]
+  owner_id bigint [not null]
+  due_at timestamp [not null]
+  completed_at timestamp
+  completion_note text
+
+  Indexes {
+    (incident_id, cycle_number) [unique]
+  }
+}
+
 Table public.sla_alert_history {
   id bigint [pk, increment]
   incident_id bigint [not null]
   alert_type sla_alert_type [not null]
   recipient_scope varchar(30) [not null]
+  recipient_key varchar(200) [not null]
+  cycle_number int [not null, default: 1]
   created_at timestamp [not null, default: `now()`]
 
   Indexes {
-    (incident_id, alert_type) [unique, name: 'uq_sla_alert_history_incident_type']
+    (incident_id, cycle_number, alert_type, recipient_key) [unique, name: 'uq_sla_alert_history_cycle_recipient']
     incident_id [name: 'idx_sla_alert_history_incident']
   }
 }
@@ -240,6 +302,12 @@ Ref: public.user_roles.role_id > public.roles.id [delete: cascade]
 Ref: public.incidents.category_id > public.incident_categories.id
 Ref: public.incidents.reported_by > public.users.id
 Ref: public.incidents.assigned_to > public.users.id
+Ref: public.incidents.service_owner_id > public.users.id
+Ref: public.incidents.resolved_by > public.users.id
+Ref: public.incidents.duplicate_of_id > public.incidents.id
+Ref: public.incident_cycles.incident_id > public.incidents.id
+Ref: public.incident_follow_ups.incident_id > public.incidents.id
+Ref: public.incident_follow_ups.owner_id > public.users.id
 Ref: public.incident_logs.incident_id > public.incidents.id [delete: cascade]
 Ref: public.incident_logs.performed_by > public.users.id
 Ref: public.incident_attachments.incident_id > public.incidents.id [delete: cascade]

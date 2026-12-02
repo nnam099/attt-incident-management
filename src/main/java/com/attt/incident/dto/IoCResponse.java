@@ -6,7 +6,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.util.Collections;
+import java.util.List;
 
 @Getter
 @Setter
@@ -17,5 +19,7 @@ public class IoCResponse {
     private IoCType type;
     private String value;
     private String description;
-    private LocalDateTime createdAt;
+    private OffsetDateTime createdAt;
+    @Builder.Default
+    private List<String> correlatedIncidentCodes = Collections.emptyList();
 }

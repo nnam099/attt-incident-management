@@ -56,6 +56,6 @@ public class IoC {
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = com.attt.incident.util.IncidentTime.now();
     }
 }

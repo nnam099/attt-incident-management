@@ -6,7 +6,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -15,24 +14,15 @@ public abstract class BaseIntegrationTest {
     @MockBean
     protected EmailService emailService;
 
-    protected static final PostgreSQLContainer<?> postgres;
-
-    static {
-        postgres = new PostgreSQLContainer<>("postgres:15-alpine")
-                .withDatabaseName("test_db")
-                .withUsername("test")
-                .withPassword("test");
-        postgres.start();
-    }
-
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
+        TestPostgres postgres = TestPostgres.database();
+        registry.add("spring.datasource.url", postgres::url);
+        registry.add("spring.datasource.username", postgres::username);
+        registry.add("spring.datasource.password", postgres::password);
         // Tự động apply schema migration qua Flyway khi chạy test
-        registry.add("spring.flyway.url", postgres::getJdbcUrl);
-        registry.add("spring.flyway.user", postgres::getUsername);
-        registry.add("spring.flyway.password", postgres::getPassword);
+        registry.add("spring.flyway.url", postgres::url);
+        registry.add("spring.flyway.user", postgres::username);
+        registry.add("spring.flyway.password", postgres::password);
     }
 }
